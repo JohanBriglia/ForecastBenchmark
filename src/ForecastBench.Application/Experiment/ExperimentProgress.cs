@@ -31,8 +31,9 @@ internal sealed class ProgressTracker(IProgress<ExperimentProgress>? progress, s
 
     /// <summary>Signale ce qui démarre (utile quand un seul calcul dure longtemps).</summary>
     public void Starting(string? detail = null) =>
-        progress?.Report(new ExperimentProgress(phase, _completed, total, detail));
+        progress?.Report(new ExperimentProgress(phase, Volatile.Read(ref _completed), total, detail));
 
+    /// <summary>Sûr en parallèle (le récepteur doit l'être aussi : c'est le cas de la barre de progression).</summary>
     public void Advance(string? detail = null) =>
-        progress?.Report(new ExperimentProgress(phase, ++_completed, total, detail));
+        progress?.Report(new ExperimentProgress(phase, Interlocked.Increment(ref _completed), total, detail));
 }

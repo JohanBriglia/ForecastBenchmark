@@ -24,7 +24,8 @@ public sealed class SignificanceAnalyzer(
 
         foreach (var test in tests)
         {
-            var raw = samples.Select(test.Run).ToArray();
+            // Échantillons indépendants : calculés en parallèle, résultats dans l'ordre (chaque test a sa propre graine).
+            var raw = samples.AsParallel().AsOrdered().Select(test.Run).ToArray();
             var adjusted = correction.Adjust(raw.Select(r => r.PValue).ToArray());
             for (var i = 0; i < samples.Count; i++)
             {

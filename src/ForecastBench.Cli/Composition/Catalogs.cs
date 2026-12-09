@@ -23,6 +23,8 @@ public static class Catalogs
         .Register(MeanOfYearsForecaster.DefaultName, d => new MeanOfYearsForecaster(d.NameOr(MeanOfYearsForecaster.DefaultName), d.IntParameter("window")))
         .Register(LastYearAdjustedForecaster.DefaultName, d => new LastYearAdjustedForecaster(d.NameOr(LastYearAdjustedForecaster.DefaultName)))
         .Register(LinearTrendForecaster.DefaultName, d => new LinearTrendForecaster(d.NameOr(LinearTrendForecaster.DefaultName)))
+        .Register(HoltWintersForecaster.DefaultName, d => new HoltWintersForecaster(d.NameOr(HoltWintersForecaster.DefaultName), d.BoolParameter("damped") ?? true))
+        .Register(YearToDateRatioForecaster.DefaultName, d => new YearToDateRatioForecaster(d.NameOr(YearToDateRatioForecaster.DefaultName), d.DoubleParameter("maxRatio") ?? 4))
         .Register(AthenaForecaster.DefaultName, CreateAthena);
 
     /// <summary>
@@ -31,7 +33,7 @@ public static class Catalogs
     /// </summary>
     private static IForecaster CreateAthena(ComponentDefinition definition)
     {
-        var initArgs = definition.IntListParameter("initArgs") ?? [5, 5];
+        var initArgs = definition.IntListParameter("initArgs") ?? [3, 8];
         if (initArgs.Count != 2)
         {
             throw new ConfigurationException("Paramètre « initArgs » d'athena : exactement deux entiers attendus, ex. [3, 8].");

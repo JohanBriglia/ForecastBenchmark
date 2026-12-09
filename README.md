@@ -115,9 +115,19 @@ Sans `lib/AthenaC2D.dll`, la solution compile quand même (tests compris) : seul
 - **Skill** = 1 − Σ perte(modèle) / Σ perte(référence). `+0,20` = 20 % d'erreur en moins que la référence ;
   négatif = moins bien. ▲/▼ (ou point plein dans les graphiques) = différence significative selon **tous** les tests,
   après correction des tests multiples.
-- **Références** : `last-year` (même mois l'an dernier, ignore l'amorce) sert de référence par défaut ;
-  `last-year-adjusted` exploite aussi l'amorce (dernière année recalée sur l'écart observé). Pour juger équitablement
-  l'apport de l'amorce, comparez Athena aux deux. Vous pouvez aussi mettre `"baseline": "last-year-adjusted"`.
+- **Modèles de comparaison** (`forecasters[].type`) :
+
+  | Type | Principe | Utilise l'amorce |
+  |---|---|---|
+  | `last-year` | même mois l'an dernier (référence par défaut) | non |
+  | `last-year-adjusted` | dernière année + écart moyen observé pendant l'amorce | oui |
+  | `ytd-ratio` | « atterrissage » des contrôleurs de gestion : N-1 × (cumul N / cumul N-1), ratio borné (`maxRatio`, défaut 4) | oui |
+  | `mean-of-years` | moyenne mois par mois des années vues (`window` pour les N dernières) | non |
+  | `linear-trend` | tendance linéaire par mois | non |
+  | `ets` | **Holt-Winters** (ETS additif : niveau, tendance amortie, saisonnalité), paramètres ajustés compte par compte ; même famille que PREVISION.ETS d'Excel. `damped: false` pour une tendance non amortie | oui |
+
+  `ets` est la référence « standard » à battre : c'est le modèle statistique le plus utilisé en prévision financière.
+  Vous pouvez en faire la référence des comparaisons avec `"baseline": "ets"`.
 - **Tendances** :
   - `loss` : perte brute. Elle mélange l'effet « j'en sais plus » et la difficulté propre à l'année ou aux mois évalués
     (avec une amorce plus longue, on évalue d'autres mois, et moins de mois).

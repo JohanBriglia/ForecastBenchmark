@@ -28,7 +28,7 @@ public sealed class LearningCurveAnalyzer(SignificanceAnalyzer significance, IRe
             .ToArray();
 
         var tracker = new ProgressTracker(progress, ExperimentPhases.LearningCurves, work.Length);
-        return work.Select(item =>
+        return work.AsParallel().AsOrdered().Select(item =>
         {
             var curve = Analyze(item.Points, item.Score, item.Name, item.Axis, item.FixedValue);
             tracker.Advance($"{item.Name} · {item.Score.Name} · {AxisLabel(item.Axis)}");

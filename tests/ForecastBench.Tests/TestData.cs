@@ -55,9 +55,17 @@ internal sealed class InMemoryDataSource(FiscalHistory history) : IFiscalDataSou
 /// <summary>Reçoit l'avancement de façon synchrone (contrairement à Progress&lt;T&gt;, qui passe par le pool de threads).</summary>
 internal sealed class RecordingProgress : IProgress<ForecastBench.Application.Experiment.ExperimentProgress>
 {
+    private readonly object _gate = new();
+
     public List<ForecastBench.Application.Experiment.ExperimentProgress> Reports { get; } = [];
 
-    public void Report(ForecastBench.Application.Experiment.ExperimentProgress value) => Reports.Add(value);
+    public void Report(ForecastBench.Application.Experiment.ExperimentProgress value)
+    {
+        lock (_gate)
+        {
+            Reports.Add(value);
+        }
+    }
 }
 
 internal sealed class CapturingReporter : IExperimentReporter

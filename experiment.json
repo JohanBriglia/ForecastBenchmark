@@ -2,7 +2,7 @@
 // « dotnet run --project src/ForecastBench.Cli -- list » affiche toutes les valeurs possibles.
 {
   "data": {
-    "directory": "data/TRK",     // un CSV par année fiscale, triés par nom = ordre chronologique
+    "directory": "data/BVK",     // un CSV par année fiscale, triés par nom = ordre chronologique
     "filePattern": "*.csv",
     "separator": ";",
     "culture": "fr-FR",             // "fr-FR" pour 1 234,56 ; "invariant" pour 1234.56
@@ -13,7 +13,7 @@
 
   "experiment": {
     "minTrainingYears": 1,          // 1 = première étape : voir l'année 1, prévoir l'année 2
-    "baseline": "last-year",        // référence à battre (doit figurer dans "forecasters")
+    "baseline": "ets",        // référence à battre (doit figurer dans "forecasters")
     // Amorce : nombre de premiers mois de l'année cible révélés à l'outil (0 = aucun, toute l'année à prévoir).
     // Seuls les mois suivants sont évalués. Ajoutez 0 si Athena sait répondre sans amorce.
     "promptPeriods": [ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 ]
@@ -22,6 +22,8 @@
   "forecasters": [
     { "type": "last-year" },              // naïf : même mois l'an dernier (ignore l'amorce)
     { "type": "last-year-adjusted" },     // naïf recalé sur l'écart observé pendant l'amorce
+    { "type": "ytd-ratio" },              // atterrissage : N-1 × (cumul N / cumul N-1)
+    { "type": "ets" },                    // Holt-Winters (ETS additif, tendance amortie), ajusté compte par compte
     { "type": "mean-of-years" },
     { "type": "linear-trend" },
     {

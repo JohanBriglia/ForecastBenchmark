@@ -50,14 +50,22 @@ public sealed class SignFlipPermutationTest(int iterations, int seed, int exactT
 
     private double MonteCarloPValue(double[] differences, double threshold)
     {
+        const int BitsPerDraw = 63; // NextInt64 fournit 63 bits aléatoires : un tirage pour 63 signes
         var random = new Random(seed);
         var extreme = 0;
         for (var iteration = 0; iteration < iterations; iteration++)
         {
             var sum = 0.0;
-            foreach (var difference in differences)
+            var bits = 0L;
+            for (var i = 0; i < differences.Length; i++)
             {
-                sum += random.Next(2) == 0 ? difference : -difference;
+                if (i % BitsPerDraw == 0)
+                {
+                    bits = random.NextInt64();
+                }
+
+                sum += (bits & 1) == 0 ? differences[i] : -differences[i];
+                bits >>= 1;
             }
 
             if (Math.Abs(sum) >= threshold)
