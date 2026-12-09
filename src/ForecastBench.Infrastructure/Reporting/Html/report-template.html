@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ForecastBench — rapport</title>
+<style>
+  .viz-root {
+    color-scheme: light;
+    --surface-1: #ffffff; --surface-2: #f7f7f7; --border: #e3e3e3; --grid: #ececec; --axis: #bdbdbd;
+    --text-primary: #191919; --text-secondary: #666666;
+    --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647;
+    --div-neg: #c8393a; --div-mid: #efefef; --div-pos: #1b64be;
+  }
+  @media (prefers-color-scheme: dark) {
+    .viz-root {
+      color-scheme: dark;
+      --surface-1: #191919; --surface-2: #212121; --border: #333333; --grid: #2b2b2b; --axis: #555555;
+      --text-primary: #efefef; --text-secondary: #9c9c9c;
+      --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+      --div-neg: #eb6263; --div-mid: #383838; --div-pos: #338ced;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--surface-1); color: var(--text-primary);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 28px 24px 48px; }
+  h1 { font-size: 22px; margin: 0 0 6px; font-weight: 650; }
+  h2 { font-size: 16px; margin: 0; font-weight: 600; }
+  .meta { color: var(--text-secondary); font-size: 13px; margin: 2px 0; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin: 20px 0; }
+  .tile { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .tile .name { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .tile .big { font-size: 24px; font-weight: 650; margin: 4px 0 0; font-variant-numeric: tabular-nums; }
+  .tile .sub { color: var(--text-secondary); font-size: 12.5px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; padding: 12px 0; margin-bottom: 8px;
+              position: sticky; top: 0; background: var(--surface-1); z-index: 2; border-bottom: 1px solid var(--border); }
+  label.ctl { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--text-secondary); }
+  select { font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--border);
+           border-radius: 6px; padding: 5px 8px; min-width: 150px; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(480px, 1fr)); gap: 16px; }
+  .card { border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-top: 16px; background: var(--surface-1); }
+  .card .head { display: flex; justify-content: space-between; align-items: start; gap: 12px; flex-wrap: wrap; }
+  .card .desc { color: var(--text-secondary); font-size: 12.5px; margin: 4px 0 8px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; margin: 6px 0 2px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { width: 16px; height: 3px; border-radius: 2px; display: inline-block; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .chart { width: 100%; min-height: 120px; }
+  .chart svg { display: block; overflow: visible; }
+  .chart text { fill: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .chart .axis-title { fill: var(--text-secondary); font-size: 11.5px; }
+  .empty { color: var(--text-secondary); font-size: 13px; padding: 24px 0; }
+  #tip { position: fixed; pointer-events: none; z-index: 10; background: var(--surface-1); color: var(--text-primary);
+         border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; line-height: 1.4;
+         box-shadow: 0 4px 16px rgba(0,0,0,.14); opacity: 0; transition: opacity .08s; max-width: 300px; }
+  #tip b { font-weight: 600; }
+  .guide { color: var(--text-secondary); font-size: 13px; }
+  .guide li { margin: 4px 0; }
+  .warn { color: var(--text-secondary); font-size: 12.5px; font-style: italic; }
+</style>
+</head>
+<body class="viz-root">
+<main>
+  <h1>ForecastBench — validation walk-forward</h1>
+  <p class="meta" id="meta-dataset"></p>
+  <p class="meta" id="meta-protocol"></p>
+
+  <section class="tiles" id="tiles"></section>
+
+  <div class="controls">
+    <label class="ctl">Mesure affichée<select id="ctl-measure"></select></label>
+    <label class="ctl">Amorce (graphique années vues)<select id="ctl-prompt"></select></label>
+    <label class="ctl">Années vues (graphique amorce)<select id="ctl-years"></select></label>
+  </div>
+
+  <div class="grid2">
+    <section class="card">
+      <div class="head"><div><h2>Selon le nombre d'années vues</h2>
+        <p class="desc" id="desc-years"></p></div></div>
+      <div class="legend" id="legend-years"></div>
+      <div class="chart" id="chart-years"></div>
+    </section>
+    <section class="card">
+      <div class="head"><div><h2>Selon l'amorce (mois révélés)</h2>
+        <p class="desc" id="desc-prompt"></p></div></div>
+      <div class="legend" id="legend-prompt"></div>
+      <div class="chart" id="chart-prompt"></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <div class="head">
+      <div><h2>Carte du skill : années vues × amorce</h2>
+        <p class="desc">Chaque case compare le prévisionniste à la référence sur un point d'évaluation.
+          Bleu = mieux que la référence, rouge = moins bien ; ▲/▼ = différence significative.</p></div>
+      <label class="ctl">Prévisionniste<select id="ctl-challenger"></select></label>
+    </div>
+    <div class="chart" id="chart-heatmap"></div>
+  </section>
+
+  <section class="card" id="card-calibration">
+    <div class="head">
+      <div><h2>Diagnostic interne face à l'erreur réelle</h2>
+        <p class="desc" id="desc-calibration"></p></div>
+      <label class="ctl">Diagnostic<select id="ctl-calibration"></select></label>
+    </div>
+    <div class="chart" id="chart-calibration"></div>
+  </section>
+
+  <section class="card">
+    <h2>Comment lire</h2>
+    <ul class="guide">
+      <li><b>Perte moyenne par compte</b> : erreur moyenne sur les mois non révélés, divisée par la taille habituelle du compte. Plus bas = mieux.</li>
+      <li><b>Skill</b> = 1 − perte(modèle) / perte(référence). +0,20 = 20 % d'erreur en moins que la référence. Point plein : différence significative ; point creux : non significative.</li>
+      <li>Une perte qui varie le long d'un axe mélange l'effet « j'en sais plus » et la difficulté propre à l'année ou aux mois évalués. Le skill (comparaison à la référence sur les mêmes mois) neutralise en grande partie cette difficulté.</li>
+      <li>Tableaux détaillés : <code>report.md</code> ; données brutes (IC, p-values, prévisions) : fichiers <code>*.csv</code> du même dossier.</li>
+    </ul>
+    <p class="meta" id="meta-generated"></p>
+  </section>
+</main>
+<div id="tip" role="tooltip"></div>
+
+<script id="report-data" type="application/json">/*__REPORT_DATA__*/null</script>
+<script>
+(() => {
+  const D = JSON.parse(document.getElementById('report-data').textContent);
+  const SVG = 'http://www.w3.org/2000/svg';
+  const $ = id => document.getElementById(id);
+  const challengers = D.forecasters.filter(f => f !== D.baseline);
+  const state = {
+    measure: 'loss',
+    prompt: D.prompts[0],
+    years: D.trainingYears[D.trainingYears.length - 1],
+    challenger: challengers[challengers.length - 1],
+    calibration: Math.max(0, D.calibrations.findIndex(c => c.diagnostic === 'fluency')),
+  };
+
+  // ---------- formatage ----------
+  const months = m => m === 0 ? 'sans amorce' : `${m} mois`;
+  const yearsText = k => `${k} an${k > 1 ? 's' : ''} vu${k > 1 ? 's' : ''}`;
+  const signed = (v, d = 3) => v == null ? '—' : (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(d);
+  const num = (v, d = 3) => {
+    if (v == null) return '—';
+    const a = Math.abs(v);
+    if (a >= 1000) return v.toLocaleString('fr-FR', { maximumFractionDigits: 0 });
+    if (a >= 10) return v.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
+    return v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+  };
+  const pval = p => p == null ? '—' : p < 1e-4 ? '< 0,0001' : p.toLocaleString('fr-FR', { maximumFractionDigits: 4 });
+  const verdictText = v => v === 'Better' ? 'significativement meilleur' : v === 'Worse' ? 'significativement moins bon' : 'non significatif';
+  const marker = v => v === 'Better' ? ' ▲' : v === 'Worse' ? ' ▼' : '';
+  const colorOf = f => `var(--s${(D.forecasters.indexOf(f) % 8) + 1})`;
+  const point = (f, k, m) => D.points.find(p => p.f === f && p.k === k && p.m === m);
+
+  const measures = [
+    { id: 'loss', label: 'Perte moyenne par compte (plus bas = mieux)', axis: 'Perte normalisée', get: p => p.loss, zero: false },
+    { id: 'skill', label: `Skill vs « ${D.baseline} » (plus haut = mieux)`, axis: 'Skill', get: p => p.skill, zero: true, onlyChallengers: true, sig: true },
+    ...D.metrics.map(name => ({ id: 'metric:' + name, label: `${name} (plus bas = mieux)`, axis: name, get: p => p.metrics[name], zero: false })),
+  ];
+  const measure = () => measures.find(m => m.id === state.measure);
+
+  // ---------- SVG ----------
+  function el(tag, attrs, parent, text) {
+    const node = document.createElementNS(SVG, tag);
+    for (const [k, v] of Object.entries(attrs || {})) node.setAttribute(k, v);
+    if (text != null) node.textContent = text;
+    if (parent) parent.appendChild(node);
+    return node;
+  }
+  function niceTicks(lo, hi, count = 5) {
+    const raw = (hi - lo) / count;
+    const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const step = [1, 2, 2.5, 5, 10].map(f => f * mag).find(s => s >= raw) || raw;
+    let decimals = Math.max(0, Math.ceil(-Math.log10(step) - 1e-9));
+    while (decimals < 8 && Math.abs(Math.round(step * 10 ** decimals) - step * 10 ** decimals) > 1e-6) decimals++;
+    const values = [];
+    for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) values.push(Math.abs(v) < step * 1e-6 ? 0 : v);
+    const label = v => v.toLocaleString('fr-FR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+    return values.map(v => ({ v, label: label(v) }));
+  }
+
+  // ---------- infobulle ----------
+  const tip = $('tip');
+  function showTip(evt, html) {
+    tip.innerHTML = html; tip.style.opacity = 1;
+    const pad = 14, r = tip.getBoundingClientRect();
+    let x = evt.clientX + pad, y = evt.clientY + pad;
+    if (x + r.width > innerWidth - 8) x = evt.clientX - r.width - pad;
+    if (y + r.height > innerHeight - 8) y = evt.clientY - r.height - pad;
+    tip.style.left = x + 'px'; tip.style.top = y + 'px';
+  }
+  const hideTip = () => { tip.style.opacity = 0; };
+  function hover(node, html) {
+    node.addEventListener('mousemove', e => showTip(e, html));
+    node.addEventListener('mouseleave', hideTip);
+  }
+
+  // ---------- courbes ----------
+  function lineChart(host, { xs, xTitle, yTitle, series, zero }) {
+    host.innerHTML = '';
+    const values = series.flatMap(s => s.pts.map(p => p.y)).filter(v => v != null);
+    if (!values.length) { host.innerHTML = '<p class="empty">Aucune donnée pour cette sélection.</p>'; return; }
+    if (xs.length < 2) {
+      host.innerHTML = '<p class="empty">Un seul point sur cet axe : ajoutez des valeurs (années ou amorces) dans experiment.json pour voir une évolution.</p>';
+      return;
+    }
+    const W = Math.max(host.clientWidth, 380), H = 300, m = { l: 62, r: 16, t: 10, b: 46 };
+    let lo = Math.min(...values), hi = Math.max(...values);
+    if (zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+    if (lo === hi) { lo -= Math.abs(lo) * 0.1 || 1; hi += Math.abs(hi) * 0.1 || 1; }
+    const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+    const xMin = Math.min(...xs), xMax = Math.max(...xs);
+    const X = v => m.l + (v - xMin) / (xMax - xMin) * (W - m.l - m.r);
+    const Y = v => m.t + (hi - v) / (hi - lo) * (H - m.t - m.b);
+    const svg = el('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: 'img' }, host);
+
+    for (const t of niceTicks(lo, hi)) {
+      el('line', { x1: m.l, x2: W - m.r, y1: Y(t.v), y2: Y(t.v), style: `stroke:var(--grid);stroke-width:1` }, svg);
+      el('text', { x: m.l - 8, y: Y(t.v) + 4, 'text-anchor': 'end' }, svg, t.label);
+    }
+    if (zero && lo < 0 && hi > 0) el('line', { x1: m.l, x2: W - m.r, y1: Y(0), y2: Y(0), style: 'stroke:var(--axis);stroke-width:1.5;stroke-dasharray:4 3' }, svg);
+    el('line', { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, style: 'stroke:var(--axis);stroke-width:1' }, svg);
+    for (const x of xs) el('text', { x: X(x), y: H - m.b + 16, 'text-anchor': 'middle' }, svg, String(x));
+    el('text', { x: (m.l + W - m.r) / 2, y: H - 8, 'text-anchor': 'middle', class: 'axis-title' }, svg, xTitle);
+    el('text', { x: 14, y: (m.t + H - m.b) / 2, 'text-anchor': 'middle', class: 'axis-title', transform: `rotate(-90 14 ${(m.t + H - m.b) / 2})` }, svg, yTitle);
+
+    for (const s of series) {
+      const pts = s.pts.filter(p => p.y != null);
+      if (pts.length > 1) {
+        el('path', { d: pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.x)},${Y(p.y)}`).join(''),
+                     style: `fill:none;stroke:${s.color};stroke-width:2;stroke-linejoin:round;stroke-linecap:round` }, svg);
+      }
+      for (const p of pts) {
+        const hollow = p.sig === false;
+        el('circle', { cx: X(p.x), cy: Y(p.y), r: 4.5,
+                       style: hollow ? `fill:var(--surface-1);stroke:${s.color};stroke-width:2` : `fill:${s.color};stroke:var(--surface-1);stroke-width:1.5` }, svg);
+        hover(el('circle', { cx: X(p.x), cy: Y(p.y), r: 11, style: 'fill:transparent;cursor:default' }, svg), p.tip);
+      }
+    }
+  }
+
+  function legend(host, names, withSignificance) {
+    host.innerHTML = names.map(f => `<span><i class="sw" style="background:${colorOf(f)}"></i>${f}</span>`).join('')
+      + (withSignificance ? '<span style="color:var(--text-secondary)">● significatif&nbsp;&nbsp;○ non significatif</span>' : '');
+  }
+
+  function tipFor(p, f) {
+    const lines = [`<b>${f}</b>`, `${yearsText(p.k)} → ${D.targetByTrainingYears[p.k]} · ${months(p.m)}`,
+                   `Perte moyenne : ${num(p.loss)}`];
+    if (p.skill != null) lines.push(`Skill : ${signed(p.skill)} [${signed(p.lo)} ; ${signed(p.hi)}] — ${verdictText(p.verdict)}`);
+    for (const [k, v] of Object.entries(p.diagnostics || {})) lines.push(`${k} : ${num(v)}`);
+    return lines.join('<br>');
+  }
+
+  function seriesAlong(axis) {
+    const ms = measure();
+    const names = ms.onlyChallengers ? challengers : D.forecasters;
+    const xs = axis === 'years' ? D.trainingYears : D.prompts;
+    const series = names.map(f => ({
+      name: f, color: colorOf(f),
+      pts: xs.map(x => {
+        const p = axis === 'years' ? point(f, x, state.prompt) : point(f, state.years, x);
+        return p ? { x, y: ms.get(p) ?? null, sig: ms.sig ? p.verdict !== 'NotSignificant' : undefined, tip: tipFor(p, f) } : { x, y: null };
+      }),
+    }));
+    return { names, xs, series, ms };
+  }
+
+  function renderLines() {
+    const a = seriesAlong('years');
+    $('desc-years').textContent = `Amorce : ${months(state.prompt)}. Chaque point prévoit l'année qui suit les années vues.`;
+    legend($('legend-years'), a.names, a.ms.sig);
+    lineChart($('chart-years'), { xs: a.xs, xTitle: 'Années fiscales vues', yTitle: a.ms.axis, series: a.series, zero: a.ms.zero });
+
+    const b = seriesAlong('prompt');
+    $('desc-prompt').textContent = `${yearsText(state.years)} → prévision de ${D.targetByTrainingYears[state.years]}. Seuls les mois non révélés sont évalués.`;
+    legend($('legend-prompt'), b.names, b.ms.sig);
+    lineChart($('chart-prompt'), { xs: b.xs, xTitle: 'Mois révélés de l\'année cible (amorce)', yTitle: b.ms.axis, series: b.series, zero: b.ms.zero });
+  }
+
+  // ---------- carte de chaleur ----------
+  function hexToRgb(hex) { const h = hex.trim().replace('#', ''); return [0, 2, 4].map(i => parseInt(h.substr(i, 2), 16)); }
+  function mix(a, b, t) { return a.map((v, i) => Math.round(v + (b[i] - v) * t)); }
+  function luminance([r, g, b]) { return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; }
+
+  function renderHeatmap() {
+    const host = $('chart-heatmap'); host.innerHTML = '';
+    if (!challengers.length) { host.innerHTML = '<p class="empty">Aucun prévisionniste à comparer à la référence.</p>'; return; }
+    const css = getComputedStyle(document.body);
+    const neg = hexToRgb(css.getPropertyValue('--div-neg')), mid = hexToRgb(css.getPropertyValue('--div-mid')), pos = hexToRgb(css.getPropertyValue('--div-pos'));
+    const cells = D.points.filter(p => p.f === state.challenger && p.skill != null);
+    const maxAbs = Math.max(0.05, ...cells.map(p => Math.abs(p.skill)));
+    const rows = D.trainingYears, cols = D.prompts;
+    const W = Math.max(host.clientWidth, 380), left = 150, top = 26, cellH = 36, gap = 2;
+    const cellW = Math.max(44, (W - left) / cols.length);
+    const H = top + rows.length * cellH + 56;
+    const svg = el('svg', { width: Math.max(W, left + cellW * cols.length), height: H, role: 'img' }, host);
+
+    cols.forEach((m, j) => el('text', { x: left + j * cellW + cellW / 2, y: top - 9, 'text-anchor': 'middle' }, svg, months(m)));
+    rows.forEach((k, i) => {
+      el('text', { x: left - 10, y: top + i * cellH + cellH / 2 + 4, 'text-anchor': 'end' }, svg, `${yearsText(k)} → ${D.targetByTrainingYears[k]}`);
+      cols.forEach((m, j) => {
+        const p = point(state.challenger, k, m);
+        const v = p?.skill;
+        const t = v == null ? 0 : Math.max(-1, Math.min(1, v / maxAbs));
+        const rgb = v == null ? mid : t >= 0 ? mix(mid, pos, t) : mix(mid, neg, -t);
+        const rect = el('rect', { x: left + j * cellW + gap / 2, y: top + i * cellH + gap / 2, width: cellW - gap, height: cellH - gap,
+                                  rx: 4, style: `fill:rgb(${rgb.join(',')})` }, svg);
+        const label = el('text', { x: left + j * cellW + cellW / 2, y: top + i * cellH + cellH / 2 + 4, 'text-anchor': 'middle',
+                                   style: `fill:${luminance(rgb) < 0.55 ? '#ffffff' : '#191919'};font-size:${cellW < 64 ? 10 : 11}px;font-weight:${p?.verdict && p.verdict !== 'NotSignificant' ? 650 : 400}` },
+                           svg, v == null ? '—' : (cellW < 64 ? signed(v, 2) : signed(v, 2) + marker(p.verdict)));
+        if (p) { hover(rect, tipFor(p, state.challenger)); hover(label, tipFor(p, state.challenger)); }
+      });
+    });
+
+    // Légende de couleur
+    const ly = top + rows.length * cellH + 22, lw = Math.min(260, W - left - 20);
+    const defs = el('defs', {}, svg);
+    const grad = el('linearGradient', { id: 'skill-grad', x1: 0, x2: 1, y1: 0, y2: 0 }, defs);
+    [[0, neg], [0.5, mid], [1, pos]].forEach(([o, c]) => el('stop', { offset: o, 'stop-color': `rgb(${c.join(',')})` }, grad));
+    el('rect', { x: left, y: ly, width: lw, height: 10, rx: 3, fill: 'url(#skill-grad)' }, svg);
+    el('text', { x: left, y: ly + 24, 'text-anchor': 'start' }, svg, `${signed(-maxAbs, 2)} moins bon`);
+    el('text', { x: left + lw / 2, y: ly + 24, 'text-anchor': 'middle' }, svg, '0');
+    el('text', { x: left + lw, y: ly + 24, 'text-anchor': 'end' }, svg, `meilleur ${signed(maxAbs, 2)}`);
+  }
+
+  // ---------- diagnostics ----------
+  function renderCalibration() {
+    const card = $('card-calibration');
+    if (!D.calibrations.length) { card.style.display = 'none'; return; }
+    const c = D.calibrations[state.calibration];
+    const reading = c.p != null && c.p < D.alpha
+      ? (c.rho < 0 ? `quand ${c.diagnostic} monte, l'erreur baisse` : `quand ${c.diagnostic} monte, l'erreur monte`)
+      : 'pas de lien significatif avec l\'erreur';
+    $('desc-calibration').innerHTML = `<b>${c.f}</b> · ρ de Spearman = ${signed(c.rho, 2)} · p = ${pval(c.p)} · ${c.points.length} points — ${reading}.
+      Un point par (années vues × amorce).`;
+    const host = $('chart-calibration'); host.innerHTML = '';
+    if (c.points.length < 2) { host.innerHTML = '<p class="empty">Pas assez de points.</p>'; return; }
+    const W = Math.max(host.clientWidth, 380), H = 300, m = { l: 62, r: 16, t: 10, b: 46 };
+    const xsv = c.points.map(p => p.x), ysv = c.points.map(p => p.y);
+    let [x0, x1, y0, y1] = [Math.min(...xsv), Math.max(...xsv), Math.min(...ysv), Math.max(...ysv)];
+    if (x0 === x1) { x0 -= 1; x1 += 1; } if (y0 === y1) { y0 -= 1; y1 += 1; }
+    const px = (x1 - x0) * 0.06, py = (y1 - y0) * 0.08; x0 -= px; x1 += px; y0 -= py; y1 += py;
+    const X = v => m.l + (v - x0) / (x1 - x0) * (W - m.l - m.r), Y = v => m.t + (y1 - v) / (y1 - y0) * (H - m.t - m.b);
+    const svg = el('svg', { width: W, height: H, role: 'img' }, host);
+    for (const t of niceTicks(y0, y1)) {
+      el('line', { x1: m.l, x2: W - m.r, y1: Y(t.v), y2: Y(t.v), style: 'stroke:var(--grid)' }, svg);
+      el('text', { x: m.l - 8, y: Y(t.v) + 4, 'text-anchor': 'end' }, svg, t.label);
+    }
+    for (const t of niceTicks(x0, x1)) el('text', { x: X(t.v), y: H - m.b + 16, 'text-anchor': 'middle' }, svg, t.label);
+    el('line', { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, style: 'stroke:var(--axis)' }, svg);
+    el('text', { x: (m.l + W - m.r) / 2, y: H - 8, 'text-anchor': 'middle', class: 'axis-title' }, svg, c.diagnostic);
+    el('text', { x: 14, y: (m.t + H - m.b) / 2, 'text-anchor': 'middle', class: 'axis-title', transform: `rotate(-90 14 ${(m.t + H - m.b) / 2})` }, svg, 'Perte moyenne réelle');
+    const color = colorOf(c.f);
+    for (const p of c.points) {
+      el('circle', { cx: X(p.x), cy: Y(p.y), r: 5, style: `fill:${color};fill-opacity:.85;stroke:var(--surface-1);stroke-width:1.5` }, svg);
+      hover(el('circle', { cx: X(p.x), cy: Y(p.y), r: 11, style: 'fill:transparent' }, svg),
+            `<b>${c.f}</b><br>${yearsText(p.k)} → ${p.target} · ${months(p.m)}<br>${c.diagnostic} : ${num(p.x)}<br>Perte moyenne : ${num(p.y)}`);
+    }
+  }
+
+  // ---------- tuiles de synthèse ----------
+  function renderTiles() {
+    $('tiles').innerHTML = challengers.map(f => {
+      const pts = D.points.filter(p => p.f === f && p.skill != null);
+      const better = pts.filter(p => p.verdict === 'Better').length, worse = pts.filter(p => p.verdict === 'Worse').length;
+      const best = pts.reduce((a, p) => (a == null || p.skill > a.skill ? p : a), null);
+      return `<div class="tile"><div class="name"><i class="dot" style="background:${colorOf(f)}"></i>${f}</div>
+        <div class="big">${better} / ${pts.length}</div>
+        <div class="sub">points significativement meilleurs que « ${D.baseline} » · ${worse} moins bons</div>
+        ${best ? `<div class="sub">Meilleur skill ${signed(best.skill)} (${yearsText(best.k)}, ${months(best.m)})</div>` : ''}</div>`;
+    }).join('');
+  }
+
+  // ---------- contrôles ----------
+  function fill(select, options, value, onChange) {
+    select.innerHTML = options.map(([v, label]) => `<option value="${v}">${label}</option>`).join('');
+    select.value = String(value);
+    select.addEventListener('change', () => { onChange(select.value); });
+  }
+  fill($('ctl-measure'), measures.map(m => [m.id, m.label]), state.measure, v => { state.measure = v; renderLines(); });
+  fill($('ctl-prompt'), D.prompts.map(m => [m, months(m)]), state.prompt, v => { state.prompt = +v; renderLines(); });
+  fill($('ctl-years'), D.trainingYears.map(k => [k, `${yearsText(k)} → ${D.targetByTrainingYears[k]}`]), state.years, v => { state.years = +v; renderLines(); });
+  fill($('ctl-challenger'), challengers.map(f => [f, f]), state.challenger, v => { state.challenger = v; renderHeatmap(); });
+  fill($('ctl-calibration'), D.calibrations.map((c, i) => [i, `${c.f} — ${c.diagnostic}`]), state.calibration, v => { state.calibration = +v; renderCalibration(); });
+
+  $('meta-dataset').textContent = 'Données : ' + D.dataset;
+  $('meta-protocol').textContent = 'Protocole : ' + D.protocol;
+  $('meta-generated').textContent = 'Généré le ' + D.generated + (D.forecasters.length > 8 ? ' · Plus de 8 prévisionnistes : certaines couleurs sont partagées, fiez-vous aux noms.' : '');
+
+  const renderAll = () => { renderTiles(); renderLines(); renderHeatmap(); renderCalibration(); };
+  renderAll();
+  let timer; addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(renderAll, 120); });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', renderAll);
+})();
+</script>
+</body>
+</html>

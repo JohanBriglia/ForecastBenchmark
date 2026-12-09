@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\ForecastBench.Application\ForecastBench.Application.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Reporting\Html\report-template.html" LogicalName="ForecastBench.Reporting.ReportTemplate.html" />
+  </ItemGroup>
+
+</Project>

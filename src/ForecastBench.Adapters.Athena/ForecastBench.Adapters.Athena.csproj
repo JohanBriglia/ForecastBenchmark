@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Adaptateur vers la bibliothèque Athena (lib/AthenaC2D.dll, non versionnée).
+    Si la DLL est absente, le projet compile quand même : seul le prévisionniste « athena » échouera
+    à l'exécution avec un message explicite. Le reste du banc d'essai (et les tests) fonctionne sans elle.
+  -->
+  <PropertyGroup>
+    <AthenaAssemblyPath>$(MSBuildThisFileDirectory)..\..\lib\AthenaC2D.dll</AthenaAssemblyPath>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="Exists('$(AthenaAssemblyPath)')">
+    <DefineConstants>$(DefineConstants);ATHENA_AVAILABLE</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ForecastBench.Application\ForecastBench.Application.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="Exists('$(AthenaAssemblyPath)')">
+    <Reference Include="AthenaC2D">
+      <HintPath>$(AthenaAssemblyPath)</HintPath>
+    </Reference>
+  </ItemGroup>
+
+</Project>

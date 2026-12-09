@@ -1,0 +1,8 @@
+lib/AthenaC2D.dll
+bin/
+obj/
+results/
+data/
+*.user
+.vs/
+.idea/

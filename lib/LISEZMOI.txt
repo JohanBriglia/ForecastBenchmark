@@ -1,0 +1,2 @@
+Déposez ici AthenaC2D.dll (et ses éventuelles dépendances).
+Le projet ForecastBench.Adapters.Athena la référence via ../../lib/AthenaC2D.dll.

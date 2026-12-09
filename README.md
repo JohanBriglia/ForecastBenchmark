@@ -1,0 +1,177 @@
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
+
+# ForecastBench
+
+Banc d'essai pour mesurer la précision d'un outil de prévision comptable (ici **Athena**) selon deux axes :
+
+- le **nombre d'années fiscales vues** avant de prévoir ;
+- la **taille de l'amorce** : le nombre de premiers mois de l'année cible qu'on révèle à l'outil avant de lui demander la suite.
+
+Il fournit un indice de précision, un intervalle de confiance, des p-values, des graphiques, et confronte la
+« fluency » d'Athena à l'erreur réellement mesurée.
+
+## Le protocole
+
+Validation *walk-forward* : à chaque point, l'outil ne voit **que** le passé.
+
+```
+Années vues          Amorce (m mois révélés de l'année cible)        Évalué sur
+[A1]           → A2 :  ■■■□□□□□□□□□   (m = 3)                       les mois □ de A2
+[A1 A2]        → A3 :  ■■■□□□□□□□□□                                 les mois □ de A3
+[A1 A2 A3]     → A4 :  ■■■■■■□□□□□□   (m = 6)                       les mois □ de A4
+...
+```
+
+Pour chaque point (années vues × amorce) et chaque prévisionniste configuré (Athena + des références simples) :
+
+| Question | Réponse fournie |
+|---|---|
+| Quelle précision ? | Perte moyenne par compte, MAE, RMSE, WAPE, sMAPE sur les mois non révélés |
+| Athena fait-elle mieux qu'une référence ? | **Skill score**, **IC bootstrap**, **p-values** (permutation + Wilcoxon), corrigées Holm |
+| Voir une année de plus améliore-t-il la prévision ? | Tests appariés N → N+1 années et **tendance**, à amorce fixée |
+| Révéler un mois de plus améliore-t-il la prévision ? | Tests appariés m → m' mois et **tendance**, à années vues fixées |
+| La fluency d'Athena reflète-t-elle sa vraie précision ? | Corrélation de Spearman fluency ↔ erreur, avec p-value |
+
+L'unité statistique est le **compte** (la ligne) : l'erreur d'un compte est divisée par sa taille habituelle
+(montant absolu moyen), pour que les gros comptes n'écrasent pas les autres. Les tests sont appariés : un compte est
+comparé à lui-même entre deux modèles, deux nombres d'années ou deux tailles d'amorce.
+
+## Démarrage rapide (Fedora)
+
+```bash
+sudo dnf install dotnet-sdk-9.0
+cp /chemin/vers/AthenaC2D.dll lib/            # la DLL n'est pas fournie dans le zip
+dotnet test
+dotnet run --project src/ForecastBench.Cli -- sample     # jeu fictif dans data/sample (pour essayer)
+dotnet run --project src/ForecastBench.Cli -- run        # lit ./experiment.json
+```
+
+Pendant l'exécution, une barre de progression s'affiche sur la sortie d'erreur : étape en cours, avancement,
+temps écoulé, temps restant estimé et calcul en cours (ex. `athena · 3 an(s) vu(s) → 2009 · amorce 6 mois`).
+Elle reste animée pendant un long appel à Athena. Si la sortie d'erreur est redirigée
+(`… run 2> progression.log`), une ligne est écrite tous les 10 % à la place. `"progress": false` la désactive.
+
+Les résultats arrivent dans `results/<horodatage>/` :
+
+- **`report.html`** : graphiques interactifs (à ouvrir dans un navigateur, fonctionne hors connexion) ;
+- `report.md` : tableaux croisés années vues × amorce ;
+- les CSV détaillés : `step_metrics`, `baseline_comparisons`, `learning_curves`, `account_losses`, `diagnostics`,
+  `diagnostic_calibration` et `predictions` (avec une colonne `revealed`).
+
+> Cible : **.NET 9** (C# 13). Pour passer à .NET 10, changez `TargetFramework` en `net10.0` dans
+> `Directory.Build.props` : c'est le seul endroit concerné.
+
+## Vos données
+
+Un fichier CSV **par année fiscale** dans un même dossier ; l'ordre alphabétique des noms = l'ordre chronologique
+(`FY2019.csv`, `FY2020.csv`…). Une ligne par compte (même compte à la même ligne dans tous les fichiers),
+une colonne par mois fiscal. Tout se règle dans `experiment.json` → section `data` (séparateur, `fr-FR` pour `1 234,56`,
+en-tête, colonnes à ignorer). Les comptes entièrement nuls sont exclus des tests.
+
+## Athena
+
+### Ce que fait l'adaptateur
+
+Pour un point (N années vues, m mois révélés), `AthenaForecaster` :
+
+1. apprend, **sur les N années seulement**, une normalisation par compte vers [-1 ; 1] ;
+2. appelle `Athena.Initialize(année 1, 3, 8)`, puis `Learn(année 2)` … `Learn(année N)` ;
+3. appelle `Test(amorce)` : les m premiers mois de l'année N+1 normalisés, **0 pour les mois à prévoir** ;
+4. reconvertit l'`Echo` en montants ; transmet la `Fluency` (et la part de valeurs écrêtées) comme diagnostics.
+
+Les vecteurs sont au format attendu : lignes du CSV concaténées (`index = compte × 12 + mois`).
+
+### Réglages (`experiment.json` → forecaster `athena` → `parameters`)
+
+| Paramètre | Défaut | Rôle |
+|---|---|---|
+| `initArgs` | `[3, 8]` | 2ᵉ et 3ᵉ arguments de `Athena.Initialize` |
+| `scaling` | `zscore` | passage à [-1 ; 1] : `zscore`, `tanh` ou `max-abs` (voir ci-dessous) |
+| `scaleFactor` | 3 / 2 / 1,2 | `zscore` et `tanh` : nombre d'écarts-types ramenés à ±1 ; `max-abs` : marge |
+| `isolateEachTest` | `true` | `true` : instance neuve pour chaque `Test` (sûr si `Test` modifie l'état d'Athena) ; `false` : une instance par nombre d'années, réutilisée pour toutes les amorces (plus rapide) |
+
+**Pourquoi pas « centrée réduite » telle quelle ?** Une valeur centrée réduite n'est pas bornée : un mois à 2 écarts-types
+vaut 2, hors de [-1 ; 1]. D'où les trois options :
+
+- `zscore` (défaut) : centrée réduite puis divisée par `scaleFactor` (3) ; au-delà de ±3σ, la valeur est écrêtée.
+  Le diagnostic `clipped-share` indique la part de valeurs écrêtées : si elle est élevée, augmentez `scaleFactor`.
+- `tanh` : centrée réduite puis compressée par tanh ; jamais d'écrêtage brutal, mais les extrêmes sont tassés.
+- `max-abs` : division par le maximum absolu du compte × marge ; **non centrée**.
+
+Point d'attention : avec `zscore` et `tanh`, le **0** placé dans les mois à prévoir correspond à la **moyenne du compte**,
+pas à un montant nul. Avec `max-abs`, 0 est un vrai zéro. Comparer les deux est un bon test de sensibilité.
+
+### Si la compilation échoue sur Athena
+
+Tout le code qui touche la DLL tient dans `src/ForecastBench.Adapters.Athena/Engine/AthenaC2DEngine.cs`.
+L'espace de noms supposé est `AthenaC2D` (ligne `using AthenaLibrary = AthenaC2D.Athena;`) : s'il est différent,
+c'est cette ligne qu'il faut adapter. Même chose si `Echo` ou `Fluency` n'ont pas le type attendu (suite de nombres, nombre).
+
+Sans `lib/AthenaC2D.dll`, la solution compile quand même (tests compris) : seul le prévisionniste `athena`
+échouera avec un message explicite. Après avoir copié la DLL, relancez la compilation.
+
+## Lire les résultats
+
+- **Skill** = 1 − Σ perte(modèle) / Σ perte(référence). `+0,20` = 20 % d'erreur en moins que la référence ;
+  négatif = moins bien. ▲/▼ (ou point plein dans les graphiques) = différence significative selon **tous** les tests,
+  après correction des tests multiples.
+- **Références** : `last-year` (même mois l'an dernier, ignore l'amorce) sert de référence par défaut ;
+  `last-year-adjusted` exploite aussi l'amorce (dernière année recalée sur l'écart observé). Pour juger équitablement
+  l'apport de l'amorce, comparez Athena aux deux. Vous pouvez aussi mettre `"baseline": "last-year-adjusted"`.
+- **Tendances** :
+  - `loss` : perte brute. Elle mélange l'effet « j'en sais plus » et la difficulté propre à l'année ou aux mois évalués
+    (avec une amorce plus longue, on évalue d'autres mois, et moins de mois).
+  - `excess-loss` : perte du modèle − perte de la référence sur **les mêmes mois**. Elle neutralise en grande partie
+    cette difficulté. **C'est le score à regarder pour juger de l'apprentissage**, sur les deux axes.
+- **Diagnostics** : un indicateur de confiance utile est significativement corrélé à l'erreur. Si Athena considère
+  qu'une fluency élevée = bonne prédiction, on attend ρ < 0 (fluency haute, erreur basse).
+
+### Limites à garder en tête
+
+- **Comptes corrélés** : en comptabilité, des comptes bougent ensemble. Les tests les supposent indépendants ; les
+  p-values peuvent donc être un peu optimistes. Regardez aussi les IC et la cohérence d'un point à l'autre.
+- **Tests multiples** : avec 5 années × 11 amorces, la correction de Holm (sur tous les points d'un prévisionniste) est
+  exigeante. `"correction": "benjamini-hochberg"` est moins conservatrice.
+- **Fluency** : un point = un appel à `Test`. Avec `isolateEachTest: false`, les appels partagent l'instance.
+- **Monte-Carlo** : avec 10 000 permutations, la plus petite p-value possible est ≈ 1e-4.
+
+## Architecture
+
+Clean Architecture : les dépendances pointent **vers le centre**. Le cœur ne connaît ni CSV, ni console, ni Athena.
+
+```
+                 ┌──────────────────────────── Cli (composition root, experiment.json, catalogues)
+                 │
+     ┌───────────┴──────────┐         ┌────────── Adapters.Athena (Athena → IForecaster ; seul projet lié à la DLL)
+     ▼                      │         ▼
+ Infrastructure ────────────┼───► Application ───► Domain
+ (CSV, références,          │     (ports, walk-forward,    (AmountMatrix, FiscalYear, FiscalHistory,
+  rapports, HTML)           │      métriques, statistiques)  PartialYear = amorce sans fuite possible)
+```
+
+| Projet | Contenu | Dépend de |
+|---|---|---|
+| `Domain` | Modèle fiscal immuable ; `PartialYear` ne contient physiquement que les mois révélés | rien |
+| `Application` | Ports `IForecaster` (requête = historique + amorce), `IFiscalDataSource`, `IExperimentReporter` ; walk-forward ; comparaisons, courbes, calibration des diagnostics ; tests statistiques | Domain |
+| `Infrastructure` | Lecture CSV, références, rapports console/CSV/Markdown/HTML, générateur fictif | Application |
+| `Adapters.Athena` | Normalisation, encodage des vecteurs, cycle Initialize/Learn/Test ; `Engine/AthenaC2DEngine.cs` seul contact avec la DLL | Application |
+| `Cli` | Configuration, catalogues de composants, assemblage | tout |
+| `Tests` | Tests xUnit (dont l'adaptateur Athena avec une fausse Athena en mémoire) | Infrastructure, Adapters.Athena |
+
+### Faire évoluer : « je veux… → je touche… »
+
+Chaque point d'extension est une interface + une ligne dans `src/ForecastBench.Cli/Composition/Catalogs.cs`.
+
+| Je veux… | J'implémente… | Puis… |
+|---|---|---|
+| tester un nouveau modèle | `IForecaster` | `Forecasters()` |
+| une autre normalisation pour Athena | `IValueScaler` | `ValueScalers.Create` |
+| une nouvelle métrique (MASE, biais…) | `IAccuracyMetric` | `Metrics()` |
+| un autre test, une autre correction | `ISignificanceTest`, `IMultipleTestingCorrection` | `SignificanceTests()`, `Corrections()` |
+| un autre point de vue sur les courbes | `IAccountScore` | `LearningCurveScores()` |
+| lire Excel, SQL, une API | `IFiscalDataSource` | `CompositionRoot` |
+| un autre format de sortie | `IExperimentReporter` | `Reporters()` |
+| suivre l'avancement autrement (journal, notification…) | `IProgress<ExperimentProgress>` | `CommandLine.RunExperiment` |
+
+Le gabarit du rapport HTML est un fichier à part (`Infrastructure/Reporting/Html/report-template.html`) : on peut
+retoucher les graphiques sans toucher au C#.

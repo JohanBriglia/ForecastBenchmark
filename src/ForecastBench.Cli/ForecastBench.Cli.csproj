@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AthenaAssemblyPath>$(MSBuildThisFileDirectory)..\..\lib\AthenaC2D.dll</AthenaAssemblyPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ForecastBench.Infrastructure\ForecastBench.Infrastructure.csproj" />
+    <ProjectReference Include="..\ForecastBench.Adapters.Athena\ForecastBench.Adapters.Athena.csproj" />
+  </ItemGroup>
+
+  <!--
+    Le manifeste ForecastBench.Cli.deps.json n'est régénéré que si les fichiers projet changent.
+    Si la solution a été compilée avant que lib/AthenaC2D.dll soit déposée, la DLL est copiée mais absente
+    du manifeste, et .NET refuse de la charger (« Could not load file or assembly 'AthenaC2D' »).
+    On supprime donc le manifeste quand la DLL est présente mais qu'il ne la mentionne pas : il est alors régénéré.
+  -->
+  <Target Name="InvalidateDepsFileMissingAthena"
+          BeforeTargets="GenerateBuildDependencyFile"
+          Condition="Exists('$(AthenaAssemblyPath)') And Exists('$(ProjectDepsFilePath)') And !$([System.IO.File]::ReadAllText('$(ProjectDepsFilePath)').Contains('AthenaC2D'))">
+    <Message Importance="high" Text="lib/AthenaC2D.dll détectée : régénération de $(ProjectDepsFilePath)" />
+    <Delete Files="$(ProjectDepsFilePath)" />
+  </Target>
+
+</Project>
