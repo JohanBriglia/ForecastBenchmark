@@ -1,0 +1,29 @@
+// Import du relevé mensuel du Trésor américain (Monthly Treasury Statement, API « Fiscal Data », gratuite, sans clé).
+//   dotnet run --project src/ForecastBench.Cli -- import-treasury                 (télécharge, quelques minutes)
+//   dotnet run --project src/ForecastBench.Cli -- import-treasury --offline true  (réutilise le cache, sans réseau)
+// Exercice fédéral : octobre → septembre ; colonne M1 = octobre, M12 = septembre.
+// Le détail par ligne n'existe dans l'API qu'à partir de mars 2015 : premier exercice complet = 2016.
+{
+  "cacheDirectory": "data/raw/treasury",
+  "outputDirectory": "data/treasury",
+  "refreshAfterDays": 30,
+  "fromFiscalYear": 2016,
+  "toFiscalYear": 2026,                 // un exercice incomplet (moins de 12 mois publiés) est signalé et écarte la fenêtre
+  "pageSize": 10000,
+  "dataTypes": [ "D" ],                 // D = lignes de détail seulement (pas les totaux T ni les titres S : pas de double compte)
+
+  // Une ligne = un « compte », reconnue par le chemin de ses libellés (les identifiants changent à chaque publication).
+  // Premier champ de montant renseigné : le net, sinon le brut (certaines sous-lignes n'ont que le brut).
+  "tables": [
+    { "id": "REC", "endpoint": "mts_table_4", "amountFields": [ "current_month_net_rcpt_amt", "current_month_gross_rcpt_amt" ] },
+    { "id": "DEP", "endpoint": "mts_table_5", "amountFields": [ "current_month_net_outly_amt", "current_month_gross_outly_amt" ] }
+  ],
+
+  // Une ligne n'entre dans une fenêtre que si elle est publiée tous les exercices de la fenêtre
+  // (les lignes créées, supprimées ou renommées sont comptées dans le bilan). "tables" : filtre facultatif.
+  "windows": [
+    { "name": "mts-2016-2026", "from": 2016, "to": 2026 },
+    { "name": "mts-2016-2019-avant-covid", "from": 2016, "to": 2019 },
+    { "name": "mts-2017-2023-covid", "from": 2017, "to": 2023 }
+  ]
+}

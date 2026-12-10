@@ -28,6 +28,8 @@
     { "type": "ets" },                    // Holt-Winters (ETS additif, tendance amortie), ajusté compte par compte
     { "type": "mean-of-years" },
     { "type": "linear-trend" },
+    { "type": "shrink-to-mean", "name": "shrink-account" },                                    // an dernier tiré vers la moyenne du compte (λ appris)
+    { "type": "shrink-to-mean", "name": "shrink-period", "parameters": { "target": "period-mean" } }, // idem vers la moyenne du même mois
     {
       "type": "athena",
       "name": "athena-zscore",            // encodage historique : 0 = moyenne du compte

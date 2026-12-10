@@ -13,7 +13,7 @@
 
   "experiment": {
     "minTrainingYears": 1,          // 1 = première étape : voir l'année 1, prévoir l'année 2
-    "baseline": "last-year",        // référence à battre (doit figurer dans "forecasters")
+    "baseline": "shrink-period",        // référence à battre (doit figurer dans "forecasters")
     // Amorce : nombre de premiers mois de l'année cible révélés à l'outil (0 = aucun, toute l'année à prévoir).
     // Seuls les mois suivants sont évalués. Ajoutez 0 si Athena sait répondre sans amorce.
     "promptPeriods": [ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 ]
@@ -26,10 +26,12 @@
     { "type": "ets" },                    // Holt-Winters (ETS additif, tendance amortie), ajusté compte par compte
     { "type": "mean-of-years" },
     { "type": "linear-trend" },
+    { "type": "shrink-to-mean", "name": "shrink-account" },                                    // an dernier tiré vers la moyenne du compte (λ appris)
+    { "type": "shrink-to-mean", "name": "shrink-period", "parameters": { "target": "period-mean" } }, // idem vers la moyenne du même mois
     {
       "type": "athena",
       "parameters": {
-        "initArgs": [ 3, 8 ],             // 2e et 3e arguments de Athena.Initialize(values, 3, 8)
+        "initArgs": [ 8, 12 ],             // 2e et 3e arguments de Athena.Initialize(values, 3, 8)
         "scaling": "zscore",              // zscore | tanh | max-abs (niveaux, 0 = moyenne) | yoy (écart à l'an dernier, 0 = comme l'an dernier)
         "scaleFactor": 3,                 // zscore : ±3 écarts-types ↦ ±1 (au-delà, écrêté)
         "isolateEachTest": true           // true = instance neuve à chaque Test (sûr) ; false = plus rapide

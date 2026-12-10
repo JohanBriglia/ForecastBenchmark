@@ -106,6 +106,28 @@ dotnet run --project src/ForecastBench.Cli -- run --config experiment.sec.json -
   Lancaster 2012, Ford et Caterpillar 2013). Connu aussi : les trimestres de Rite Aid 2014–2016 sont mal découpés ;
   retirez Rite Aid en attendant une correction.
 
+## Données publiques : Trésor américain (relevé mensuel)
+
+La commande `import-treasury` télécharge le relevé mensuel du Trésor américain (Monthly Treasury Statement, API
+« Fiscal Data », gratuite, sans clé) : une seule entité, des centaines de lignes, 12 mois par exercice.
+
+```bash
+dotnet run --project src/ForecastBench.Cli -- import-treasury
+dotnet run --project src/ForecastBench.Cli -- run --config experiment.treasury.json --data data/treasury/mts-2017-2023-covid
+```
+
+- **Tables** : recettes par source (`mts_table_4`, préfixe `REC`) et dépenses par administration (`mts_table_5`, `DEP`).
+  Montant du mois : le net, sinon le brut (certaines sous-lignes n'ont que le brut).
+- **Exercice fédéral** : octobre → septembre (M1 = octobre, M12 = septembre). Le détail par ligne n'existe dans l'API
+  que depuis mars 2015 : exercices 2016 → 2026, covid compris, ni 2008 ni 2011.
+- **Lignes** : seules les lignes de détail (type `D`) sont gardées, pas les totaux ni les titres de section (pas de
+  double compte). Les identifiants changent à chaque publication : une ligne est reconnue par le chemin de ses
+  libellés (« Section › Sous-section › Ligne »). Une ligne créée, supprimée ou renommée en cours de fenêtre en est
+  exclue (le bilan les compte) ; une ligne toujours nulle aussi ; un mois non publié pour une ligne présente vaut 0.
+- **Fenêtres** fournies : `mts-2016-2026`, `mts-2016-2019-avant-covid`, `mts-2017-2023-covid`. Un exercice incomplet
+  (moins de 12 mois publiés) écarte la fenêtre, avec un message.
+- `--offline true` réassemble depuis le cache (`data/raw/treasury`).
+
 ## Athena
 
 ### Ce que fait l'adaptateur
@@ -176,9 +198,13 @@ Sans `lib/AthenaC2D.dll`, la solution compile quand même (tests compris) : seul
   | `mean-of-years` | moyenne mois par mois des années vues (`window` pour les N dernières) | non |
   | `linear-trend` | tendance linéaire par mois | non |
   | `ets` | **Holt-Winters** (ETS additif : niveau, tendance amortie, saisonnalité), paramètres ajustés compte par compte ; même famille que PREVISION.ETS d'Excel. `damped: false` pour une tendance non amortie | oui |
+  | `shrink-to-mean` | **référence prudente** : an dernier + λ × (moyenne du compte − an dernier). λ est appris sur les années vues seulement (on rejoue « prévoir l'année y à partir des précédentes », grille 0 → 1) et figure dans les diagnostics (`lambda`). `target` : `account-mean` (moyenne de tous les mois, comme le 0 d'Athena en zscore) ou `period-mean` (moyenne du même mois). `lambda` : valeur fixe | non |
 
   `ets` est la référence « standard » à battre : c'est le modèle statistique le plus utilisé en prévision financière.
   Vous pouvez en faire la référence des comparaisons avec `"baseline": "ets"`.
+  `shrink-to-mean` est la référence qui juge Athena : en `zscore`, ses prévisions ressemblent à « l'an dernier tiré vers
+  la moyenne » (d'autant plus que la fluency est basse). Pour tester directement si Athena apporte plus que cette
+  prudence, mettez `"baseline": "shrink-account"` (le nom déclaré dans `forecasters`).
 - **Tendances** :
   - `loss` : perte brute. Elle mélange l'effet « j'en sais plus » et la difficulté propre à l'année ou aux mois évalués
     (avec une amorce plus longue, on évalue d'autres mois, et moins de mois).
@@ -232,7 +258,8 @@ Chaque point d'extension est une interface + une ligne dans `src/ForecastBench.C
 | un autre point de vue sur les courbes | `IAccountScore` | `LearningCurveScores()` |
 | lire Excel, SQL, une API | `IFiscalDataSource` | `CompositionRoot` |
 | importer une autre source publique (autre pays, autre API) | `ICompanyFactsSource` | `ImportComposition` |
-| changer le format des jeux importés | `IDatasetWriter` | `ImportComposition` |
+| changer le format des jeux importés | `IDatasetWriter` | `ImportComposition`, `TreasuryComposition` |
+| importer un autre état mensuel publié | `IMonthlyStatementSource` | `TreasuryComposition` |
 | un autre format de sortie | `IExperimentReporter` | `Reporters()` |
 | suivre l'avancement autrement (journal, notification…) | `IProgress<ExperimentProgress>` | `CommandLine.RunExperiment` |
 

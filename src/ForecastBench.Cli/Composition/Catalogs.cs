@@ -25,7 +25,24 @@ public static class Catalogs
         .Register(LinearTrendForecaster.DefaultName, d => new LinearTrendForecaster(d.NameOr(LinearTrendForecaster.DefaultName)))
         .Register(HoltWintersForecaster.DefaultName, d => new HoltWintersForecaster(d.NameOr(HoltWintersForecaster.DefaultName), d.BoolParameter("damped") ?? true))
         .Register(YearToDateRatioForecaster.DefaultName, d => new YearToDateRatioForecaster(d.NameOr(YearToDateRatioForecaster.DefaultName), d.DoubleParameter("maxRatio") ?? 4))
+        .Register(ShrinkToMeanForecaster.DefaultName, CreateShrink)
         .Register(AthenaForecaster.DefaultName, CreateAthena);
+
+    /// <summary>Paramètres : target (account-mean | period-mean, défaut account-mean), lambda (fixe ; sinon appris sur les années vues).</summary>
+    private static IForecaster CreateShrink(ComponentDefinition definition)
+    {
+        try
+        {
+            return new ShrinkToMeanForecaster(
+                definition.NameOr(ShrinkToMeanForecaster.DefaultName),
+                ShrinkToMeanForecaster.ParseTarget(definition.StringParameter("target")),
+                definition.DoubleParameter("lambda"));
+        }
+        catch (ArgumentException exception)
+        {
+            throw new ConfigurationException(exception.Message, exception);
+        }
+    }
 
     /// <summary>
     /// Paramètres : initArgs (2 entiers passés à Athena.Initialize, défaut [3, 8]), scaling (zscore | tanh | max-abs),
