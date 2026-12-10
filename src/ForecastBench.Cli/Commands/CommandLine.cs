@@ -1,4 +1,6 @@
 using ForecastBench.Application.Experiment;
+using ForecastBench.Application.Importing;
+using ForecastBench.Application.Importing.Monthly;
 using ForecastBench.Cli.Composition;
 using ForecastBench.Cli.Configuration;
 using ForecastBench.Domain;
@@ -19,7 +21,14 @@ public static class CommandLine
         ForecastBench — banc d'essai walk-forward pour un outil de prévision comptable
 
         Commandes :
-          run     [--config experiment.json]                 Lance l'expérience décrite par la configuration
+          run     [--config experiment.json] [--data dossier] Lance l'expérience décrite par la configuration
+                                                             (--data remplace data.directory, ex. un jeu importé)
+          import-sec [--config import-sec.json]
+                  [--offline true]                           Télécharge les publications SEC des entreprises listées
+                                                             et écrit des jeux trimestriels (par entreprise, par fenêtre)
+          import-treasury [--config import-treasury.json]
+                  [--offline true]                           Télécharge le relevé mensuel du Trésor américain (MTS)
+                                                             et écrit des jeux mensuels (exercices octobre → septembre)
           sample  [--output data/sample] [--years 6]
                   [--accounts 60] [--seed 42]                Génère un jeu de CSV fictif pour essayer l'outil
           list                                               Liste les composants utilisables dans la configuration
@@ -34,6 +43,12 @@ public static class CommandLine
             {
                 case "run":
                     RunExperiment(arguments, output, error);
+                    return Success;
+                case "import-sec":
+                    ImportSec(arguments, output, error);
+                    return Success;
+                case "import-treasury":
+                    ImportTreasury(arguments, output, error);
                     return Success;
                 case "sample":
                     GenerateSample(arguments, output);
@@ -55,7 +70,7 @@ public static class CommandLine
         }
         catch (Exception exception) when (exception is ConfigurationException or DataSourceException
                                               or ExperimentConfigurationException or ForecasterFailureException
-                                              or DomainException)
+                                              or DomainException or IOException or UnauthorizedAccessException)
         {
             error.WriteLine($"Erreur : {exception.Message}");
             return KnownError;
@@ -65,8 +80,16 @@ public static class CommandLine
     private static void RunExperiment(CommandArguments arguments, TextWriter output, TextWriter error)
     {
         var configuration = ConfigurationLoader.Load(arguments.Get("config", "experiment.json"));
+        var dataOverride = arguments.Get("data", "");
+        if (dataOverride.Length > 0)
+        {
+            configuration.Data.Directory = Path.GetFullPath(dataOverride);
+        }
+
+        // Avec --data, le nom du jeu suit l'horodatage : on retrouve facilement quel dossier de résultats va avec quel jeu.
+        var suffix = dataOverride.Length > 0 ? "_" + new DirectoryInfo(configuration.Data.Directory).Name : "";
         var runDirectory = configuration.Output.TimestampedSubdirectory
-            ? Path.Combine(configuration.Output.Directory, DateTime.Now.ToString("yyyy-MM-dd_HHmmss"))
+            ? Path.Combine(configuration.Output.Directory, DateTime.Now.ToString("yyyy-MM-dd_HHmmss") + suffix)
             : configuration.Output.Directory;
 
         var useCase = CompositionRoot.Build(configuration, runDirectory, output);
@@ -85,6 +108,50 @@ public static class CommandLine
     /// <summary>Barre animée si la sortie d'erreur est un terminal, sinon journal tous les 10 %.</summary>
     private static ConsoleProgressBar CreateProgressBar(TextWriter error) =>
         new(error, interactive: ReferenceEquals(error, Console.Error) && !Console.IsErrorRedirected);
+
+    private static void ImportSec(CommandArguments arguments, TextWriter output, TextWriter error)
+    {
+        var offline = arguments.GetBool("offline", false);
+        var configuration = ImportConfigurationLoader.Load(arguments.Get("config", "import-sec.json"), offline);
+        var (useCase, resources) = ImportComposition.Build(configuration, offline);
+
+        ImportSummary summary;
+        using (resources)
+        using (var progress = CreateProgressBar(error))
+        {
+            summary = useCase.Execute(progress);
+        }
+
+        ImportSummaryPrinter.Print(summary, configuration.MinAccountsPerYear, output);
+        if (summary.Datasets.Count > 0)
+        {
+            output.WriteLine();
+            output.WriteLine("Lancer l'expérience sur un jeu :");
+            output.WriteLine($"  dotnet run --project src/ForecastBench.Cli -- run --config experiment.sec.json --data {Path.GetRelativePath(Environment.CurrentDirectory, summary.Datasets[^1].Location)}");
+        }
+    }
+
+    private static void ImportTreasury(CommandArguments arguments, TextWriter output, TextWriter error)
+    {
+        var offline = arguments.GetBool("offline", false);
+        var configuration = TreasuryConfigurationLoader.Load(arguments.Get("config", "import-treasury.json"));
+        var (useCase, resources) = TreasuryComposition.Build(configuration, offline);
+
+        MonthlyImportSummary summary;
+        using (resources)
+        using (var progress = CreateProgressBar(error))
+        {
+            summary = useCase.Execute(progress);
+        }
+
+        TreasurySummaryPrinter.Print(summary, output);
+        if (summary.Datasets.Count > 0)
+        {
+            output.WriteLine();
+            output.WriteLine("Lancer l'expérience sur un jeu :");
+            output.WriteLine($"  dotnet run --project src/ForecastBench.Cli -- run --config experiment.treasury.json --data {Path.GetRelativePath(Environment.CurrentDirectory, summary.Datasets[0].Location)}");
+        }
+    }
 
     private static void GenerateSample(CommandArguments arguments, TextWriter output)
     {

@@ -93,7 +93,7 @@
     <div class="head">
       <div><h2>Carte du skill : années vues × amorce</h2>
         <p class="desc">Chaque case compare le prévisionniste à la référence sur un point d'évaluation.
-          Bleu = mieux que la référence, rouge = moins bien ; ▲/▼ = différence significative.</p></div>
+          Bleu = mieux que la référence, rouge = moins bien ; ▲/▼ = différence significative ; ◇ = mitigé (moyenne et médiane opposées).</p></div>
       <label class="ctl">Prévisionniste<select id="ctl-challenger"></select></label>
     </div>
     <div class="chart" id="chart-heatmap"></div>
@@ -148,8 +148,10 @@
     return v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
   };
   const pval = p => p == null ? '—' : p < 1e-4 ? '< 0,0001' : p.toLocaleString('fr-FR', { maximumFractionDigits: 4 });
-  const verdictText = v => v === 'Better' ? 'significativement meilleur' : v === 'Worse' ? 'significativement moins bon' : 'non significatif';
-  const marker = v => v === 'Better' ? ' ▲' : v === 'Worse' ? ' ▼' : '';
+  const verdictText = v => v === 'Better' ? 'significativement meilleur' : v === 'Worse' ? 'significativement moins bon'
+    : v === 'Mixed' ? 'mitigé : la moyenne et la médiane vont en sens opposés' : 'non significatif';
+  const marker = v => v === 'Better' ? ' ▲' : v === 'Worse' ? ' ▼' : v === 'Mixed' ? ' ◇' : '';
+  const decisive = v => v === 'Better' || v === 'Worse';
   const colorOf = f => `var(--s${(D.forecasters.indexOf(f) % 8) + 1})`;
   const point = (f, k, m) => D.points.find(p => p.f === f && p.k === k && p.m === m);
 
@@ -242,7 +244,7 @@
 
   function legend(host, names, withSignificance) {
     host.innerHTML = names.map(f => `<span><i class="sw" style="background:${colorOf(f)}"></i>${f}</span>`).join('')
-      + (withSignificance ? '<span style="color:var(--text-secondary)">● significatif&nbsp;&nbsp;○ non significatif</span>' : '');
+      + (withSignificance ? '<span style="color:var(--text-secondary)">● significatif&nbsp;&nbsp;○ non significatif ou mitigé</span>' : '');
   }
 
   function tipFor(p, f) {
@@ -261,7 +263,7 @@
       name: f, color: colorOf(f),
       pts: xs.map(x => {
         const p = axis === 'years' ? point(f, x, state.prompt) : point(f, state.years, x);
-        return p ? { x, y: ms.get(p) ?? null, sig: ms.sig ? p.verdict !== 'NotSignificant' : undefined, tip: tipFor(p, f) } : { x, y: null };
+        return p ? { x, y: ms.get(p) ?? null, sig: ms.sig ? decisive(p.verdict) : undefined, tip: tipFor(p, f) } : { x, y: null };
       }),
     }));
     return { names, xs, series, ms };
@@ -308,7 +310,7 @@
         const rect = el('rect', { x: left + j * cellW + gap / 2, y: top + i * cellH + gap / 2, width: cellW - gap, height: cellH - gap,
                                   rx: 4, style: `fill:rgb(${rgb.join(',')})` }, svg);
         const label = el('text', { x: left + j * cellW + cellW / 2, y: top + i * cellH + cellH / 2 + 4, 'text-anchor': 'middle',
-                                   style: `fill:${luminance(rgb) < 0.55 ? '#ffffff' : '#191919'};font-size:${cellW < 64 ? 10 : 11}px;font-weight:${p?.verdict && p.verdict !== 'NotSignificant' ? 650 : 400}` },
+                                   style: `fill:${luminance(rgb) < 0.55 ? '#ffffff' : '#191919'};font-size:${cellW < 64 ? 10 : 11}px;font-weight:${decisive(p?.verdict) ? 650 : 400}` },
                            svg, v == null ? '—' : (cellW < 64 ? signed(v, 2) : signed(v, 2) + marker(p.verdict)));
         if (p) { hover(rect, tipFor(p, state.challenger)); hover(label, tipFor(p, state.challenger)); }
       });
@@ -365,10 +367,11 @@
     $('tiles').innerHTML = challengers.map(f => {
       const pts = D.points.filter(p => p.f === f && p.skill != null);
       const better = pts.filter(p => p.verdict === 'Better').length, worse = pts.filter(p => p.verdict === 'Worse').length;
+      const mixed = pts.filter(p => p.verdict === 'Mixed').length;
       const best = pts.reduce((a, p) => (a == null || p.skill > a.skill ? p : a), null);
       return `<div class="tile"><div class="name"><i class="dot" style="background:${colorOf(f)}"></i>${f}</div>
         <div class="big">${better} / ${pts.length}</div>
-        <div class="sub">points significativement meilleurs que « ${D.baseline} » · ${worse} moins bons</div>
+        <div class="sub">points significativement meilleurs que « ${D.baseline} » · ${worse} moins bons${mixed ? ` · ${mixed} mitigés` : ''}</div>
         ${best ? `<div class="sub">Meilleur skill ${signed(best.skill)} (${yearsText(best.k)}, ${months(best.m)})</div>` : ''}</div>`;
     }).join('');
   }

@@ -1,0 +1,107 @@
+// Import des publications trimestrielles d'entreprises américaines (SEC EDGAR, API XBRL « companyfacts »).
+//   dotnet run --project src/ForecastBench.Cli -- import-sec                 (télécharge, ~1 Mo à 40 Mo par entreprise)
+//   dotnet run --project src/ForecastBench.Cli -- import-sec --offline true  (réutilise le cache, sans réseau)
+// Les données XBRL commencent en 2009 (grandes entreprises) ou 2011 (petites) : les exercices antérieurs n'existent pas
+// dans l'API. fromYear peut rester à 2000 : la carte de couverture affichée à la fin montre ce qui existe vraiment.
+{
+  // OBLIGATOIRE : la SEC exige un nom et une adresse e-mail réels, sinon elle refuse l'accès (HTTP 403).
+  "userAgent": "Prénom Nom adresse@exemple.fr",
+
+  "cacheDirectory": "data/raw/sec",     // réponses brutes de l'API (réutilisées tant qu'elles ont moins de refreshAfterDays jours)
+  "outputDirectory": "data/sec",        // jeux produits : entreprises/<id>/ et fenetres/<nom>/
+  "refreshAfterDays": 30,
+  "revisions": "latest",                // latest = chiffres retraités (cohérents) ; original = premiers chiffres publiés
+  "fromYear": 2000,
+  "toYear": 2025,
+
+  // Un jeu par entreprise : la plus longue suite d'exercices avec au moins minAccountsPerYear comptes complets.
+  // Peu de lignes par entreprise : utile pour regarder une entreprise, faible puissance statistique.
+  "perCompany": true,
+  "minAccountsPerYear": 8,
+
+  // CIK vérifiés sur EDGAR. Taille indicative (chiffre d'affaires / capitalisation à l'époque).
+  // Pour ajouter une entreprise : cherchez son CIK sur https://www.sec.gov/search-filings (les entreprises disparues y figurent).
+  "companies": [
+    { "id": "AAPL", "cik": 320193,  "name": "Apple",                 "size": "grande",  "status": "active" },
+    { "id": "WMT",  "cik": 104169,  "name": "Walmart",               "size": "grande",  "status": "active" },
+    { "id": "XOM",  "cik": 34088,   "name": "Exxon Mobil",           "size": "grande",  "status": "active" },
+    { "id": "PG",   "cik": 80424,   "name": "Procter & Gamble",      "size": "grande",  "status": "active" },
+    { "id": "CAT",  "cik": 18230,   "name": "Caterpillar",           "size": "grande",  "status": "active" },
+    { "id": "F",    "cik": 37996,   "name": "Ford Motor",            "size": "grande",  "status": "active" },
+    { "id": "HD",   "cik": 354950,  "name": "Home Depot",            "size": "grande",  "status": "active" },
+    { "id": "BA",   "cik": 12927,   "name": "Boeing",                "size": "grande",  "status": "active" },
+
+    { "id": "HAS",  "cik": 46080,   "name": "Hasbro",                "size": "moyenne", "status": "active" },
+    { "id": "RGR",  "cik": 95029,   "name": "Sturm Ruger",           "size": "moyenne", "status": "active" },
+    { "id": "TR",   "cik": 98677,   "name": "Tootsie Roll",          "size": "moyenne", "status": "active" },
+    { "id": "LANC", "cik": 57515,   "name": "Lancaster Colony",      "size": "moyenne", "status": "active", "note": "renommée Marzetti" },
+    { "id": "WMK",  "cik": 105418,  "name": "Weis Markets",          "size": "moyenne", "status": "active" },
+
+    { "id": "LWAY", "cik": 814586,  "name": "Lifeway Foods",         "size": "petite",  "status": "active" },
+    { "id": "ESP",  "cik": 33533,   "name": "Espey Mfg Electronics", "size": "petite",  "status": "active" },
+    { "id": "CRWS", "cik": 25895,   "name": "Crown Crafts",          "size": "petite",  "status": "active" },
+    { "id": "NATH", "cik": 69733,   "name": "Nathans Famous",        "size": "petite",  "status": "active" },
+
+    { "id": "SHLD", "cik": 1310067, "name": "Sears Holdings",        "size": "grande",  "status": "faillite", "note": "chapitre 11 en 2018 ; dernier 10-K : exercice 2017" },
+    { "id": "JCP",  "cik": 1166126, "name": "J C Penney",            "size": "grande",  "status": "faillite", "note": "chapitre 11 en 2020 ; dernier 10-K : exercice 2019" },
+    { "id": "TRU",  "cik": 1005414, "name": "Toys R Us",             "size": "grande",  "status": "faillite", "note": "liquidée en 2018 ; actions non cotées (dette cotée) ; dernier 10-K : exercice 2016" },
+    { "id": "RAD",  "cik": 84129,   "name": "Rite Aid",              "size": "grande",  "status": "faillite", "note": "chapitre 11 en 2023" },
+    { "id": "BBBY", "cik": 886158,  "name": "Bed Bath Beyond",       "size": "grande",  "status": "faillite", "note": "liquidée en 2023 ; dernier 10-K : exercice 2022" },
+    { "id": "BIG",  "cik": 768835,  "name": "Big Lots",              "size": "moyenne", "status": "faillite", "note": "chapitre 11 en 2024 ; dernier 10-K : exercice 2023" },
+    { "id": "PRTY", "cik": 1592058, "name": "Party City",            "size": "moyenne", "status": "faillite", "note": "chapitre 11 en 2023 puis liquidation en 2024 ; cotée depuis 2015" },
+    { "id": "PIR",  "cik": 278130,  "name": "Pier 1 Imports",        "size": "moyenne", "status": "faillite", "note": "liquidée en 2020 ; dernier 10-K : exercice 2018" },
+    { "id": "RSH",  "cik": 96289,   "name": "RadioShack",            "size": "moyenne", "status": "faillite", "note": "chapitre 11 en 2015 ; dernier 10-K : exercice 2013" },
+    { "id": "KODK", "cik": 31235,   "name": "Eastman Kodak",         "size": "moyenne", "status": "restructurée", "note": "chapitre 11 en 2012, sortie en 2013 (rupture comptable en 2013)" },
+    { "id": "SMRT", "cik": 884940,  "name": "Stein Mart",            "size": "petite",  "status": "faillite", "note": "liquidée en 2020 ; dernier 10-K : exercice 2019" },
+    { "id": "FRAN", "cik": 1399935, "name": "Francescas",            "size": "petite",  "status": "faillite", "note": "liquidée en 2021 ; cotée depuis 2011 ; dernier 10-K : exercice 2019" },
+    { "id": "TUES", "cik": 878726,  "name": "Tuesday Morning",       "size": "petite",  "status": "faillite", "note": "chapitre 11 en 2020 puis liquidation en 2023" }
+  ],
+
+  // Comptes produits. Plusieurs concepts par compte, par ordre de préférence : les étiquettes changent selon les
+  // entreprises et les années (ex. SalesRevenueNet remplacé par RevenueFromContractWithCustomer… en 2018).
+  // Flux (compte de résultat, trésorerie) : montant du trimestre. Bilan : solde en fin de trimestre. Détecté automatiquement.
+  "accounts": [
+    { "name": "Chiffre d'affaires",        "concepts": [ "Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueNet", "SalesRevenueGoodsNet", "SalesRevenueServicesNet" ] },
+    { "name": "Coût des ventes",           "concepts": [ "CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold", "CostOfGoodsAndServicesSoldExcludingDepreciationDepletionAndAmortization", "CostOfServices" ] },
+    { "name": "Marge brute",               "concepts": [ "GrossProfit" ] },
+    { "name": "Frais commerciaux et généraux", "concepts": [ "SellingGeneralAndAdministrativeExpense", "GeneralAndAdministrativeExpense" ] },
+    { "name": "Recherche et développement", "concepts": [ "ResearchAndDevelopmentExpense" ] },
+    { "name": "Résultat d'exploitation",   "concepts": [ "OperatingIncomeLoss" ] },
+    { "name": "Charges d'intérêts",        "concepts": [ "InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt" ] },
+    { "name": "Impôt sur les bénéfices",   "concepts": [ "IncomeTaxExpenseBenefit" ] },
+    { "name": "Résultat net",              "concepts": [ "NetIncomeLoss", "ProfitLoss" ] },
+    { "name": "Dotations aux amortissements", "concepts": [ "DepreciationDepletionAndAmortization", "DepreciationAndAmortization", "DepreciationAmortizationAndAccretionNet", "Depreciation" ] },
+    { "name": "Flux de trésorerie d'exploitation", "concepts": [ "NetCashProvidedByUsedInOperatingActivities", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations" ] },
+    { "name": "Investissements corporels", "concepts": [ "PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets" ] },
+    { "name": "Dividendes versés",         "concepts": [ "PaymentsOfDividends", "PaymentsOfDividendsCommonStock" ] },
+    { "name": "Trésorerie",                "concepts": [ "CashAndCashEquivalentsAtCarryingValue", "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents", "Cash" ] },
+    { "name": "Créances clients",          "concepts": [ "AccountsReceivableNetCurrent", "ReceivablesNetCurrent" ] },
+    { "name": "Stocks",                    "concepts": [ "InventoryNet" ] },
+    { "name": "Actif circulant",           "concepts": [ "AssetsCurrent" ] },
+    { "name": "Total de l'actif",          "concepts": [ "Assets" ] },
+    { "name": "Dettes fournisseurs",       "concepts": [ "AccountsPayableCurrent", "AccountsPayableAndAccruedLiabilitiesCurrent" ] },
+    { "name": "Passif circulant",          "concepts": [ "LiabilitiesCurrent" ] },
+    { "name": "Dette à long terme",        "concepts": [ "LongTermDebtNoncurrent", "LongTermDebt", "LongTermDebtAndCapitalLeaseObligations" ] },
+    { "name": "Capitaux propres",          "concepts": [ "StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest" ] },
+    { "name": "Résultats cumulés",         "concepts": [ "RetainedEarningsAccumulatedDeficit" ] }
+  ],
+
+  // Jeux multi-entreprises. Une entreprise n'entre dans une fenêtre que si elle a des comptes complets sur TOUTE la fenêtre :
+  // pour inclure une entreprise disparue, prenez une fenêtre qui se termine avant sa chute (voir la carte de couverture).
+  // companies : ["*"] = toutes ; statuses / sizes / accounts : filtres facultatifs.
+  "windows": [
+    { "name": "survivantes-2011-2025", "from": 2011, "to": 2025, "statuses": [ "active" ] },
+    {
+      // Le compte de résultat 2008 des grandes entreprises se reconstitue grâce aux comparatifs publiés en 2009 :
+      // permet de prévoir 2009 (récession) après avoir vu 2008, puis 2011, 2019, 2020…
+      "name": "grandes-resultat-2008-2025", "from": 2008, "to": 2025, "sizes": [ "grande" ], "statuses": [ "active" ],
+      "accounts": [ "Chiffre d'affaires", "Coût des ventes", "Marge brute", "Frais commerciaux et généraux", "Recherche et développement",
+                    "Résultat d'exploitation", "Charges d'intérêts", "Impôt sur les bénéfices", "Résultat net" ]
+    },
+    { "name": "toutes-2010-2013", "from": 2010, "to": 2013 },   // RadioShack, Kodak (avant sa sortie de faillite)
+    { "name": "toutes-2011-2016", "from": 2011, "to": 2016 },   // Sears, Toys "R" Us
+    { "name": "toutes-2013-2018", "from": 2013, "to": 2018 },   // Pier 1
+    { "name": "toutes-2015-2019", "from": 2015, "to": 2019 },   // J.C. Penney, Stein Mart, Francesca's, Party City (avant le covid)
+    { "name": "toutes-2017-2022", "from": 2017, "to": 2022 }    // covid : Bed Bath & Beyond, Rite Aid, Big Lots, Tuesday Morning
+  ]
+}

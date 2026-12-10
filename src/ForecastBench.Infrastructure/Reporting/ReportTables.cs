@@ -9,7 +9,9 @@ namespace ForecastBench.Infrastructure.Reporting;
 /// </summary>
 internal static class ReportTables
 {
-    public const string MarkerLegend = "▲ / ▼ : significativement mieux / moins bien (tous les tests, après correction) ; sans symbole : non significatif.";
+    public const string MarkerLegend = "▲ / ▼ : significativement mieux / moins bien (tous les tests, après correction, dans le même sens) ; " +
+                                       "◇ : mitigé, les tests sont significatifs mais en sens opposés (ex. mieux en moyenne, moins bien sur le compte typique) ; " +
+                                       "sans symbole : non significatif.";
 
     public static string DatasetLine(ExperimentReport report)
     {
@@ -121,7 +123,7 @@ internal static class ReportTables
 
         return new Table(
             title,
-            $"Variation du score {unit} ; négatif = la prévision s'améliore. ▲ / ▼ : s'améliore / se dégrade significativement. " +
+            $"Variation du score {unit} ; négatif = la prévision s'améliore. ▲ / ▼ : s'améliore / se dégrade significativement ; ◇ : mitigé. " +
             "loss = perte brute ; excess-loss = perte − perte de la référence (neutralise la difficulté propre à chaque année ou mois). " +
             "Détail étape par étape : learning_curves.csv.",
             new[] { "Prévisionniste", "Score" }.Concat(columns).ToArray(),

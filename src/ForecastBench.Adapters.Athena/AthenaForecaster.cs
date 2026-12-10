@@ -1,3 +1,4 @@
+using ForecastBench.Adapters.Athena.Encoding;
 using ForecastBench.Adapters.Athena.Engine;
 using ForecastBench.Adapters.Athena.Scaling;
 using ForecastBench.Application.Ports;
@@ -7,16 +8,18 @@ namespace ForecastBench.Adapters.Athena;
 
 /// <summary>
 /// Prévisionniste Athena. Pour un point (N années vues, m mois révélés) :
-///   1. apprend la normalisation [-1 ; 1] sur les N années ;
-///   2. Initialize(année 1), puis Learn(année 2) … Learn(année N) ;
-///   3. Test(amorce) : les m premiers mois de l'année N+1 normalisés, les autres à 0 ;
+///   1. apprend l'encodage sur les N années (normalisation [-1 ; 1], et pour yoy les variations d'une année sur l'autre) ;
+///   2. Initialize(premier vecteur), puis Learn(vecteurs suivants) ;
+///   3. Test(amorce) : les m premiers mois de l'année N+1 encodés, les autres à 0 ;
 ///   4. décode l'Echo en montants ; renvoie aussi la fluency et la part de valeurs écrêtées en diagnostics.
+/// Si l'encodage demande plus d'années que l'historique n'en contient, Athena n'est pas interrogée et la prévision
+/// reprend l'an dernier (sans diagnostic).
 /// </summary>
 /// <param name="isolateEachTest">
 /// true (prudent) : nouvelle instance pour chaque Test, au cas où Test modifierait l'état d'Athena.
 /// false (rapide) : une instance par nombre d'années vues, réutilisée pour toutes les tailles d'amorce.
 /// </param>
-public sealed class AthenaForecaster(string name, IAthenaEngine engine, IValueScaler scaler, bool isolateEachTest) : IForecaster
+public sealed class AthenaForecaster(string name, IAthenaEngine engine, IAthenaEncoding encoding, bool isolateEachTest) : IForecaster
 {
     public const string DefaultName = "athena";
     public const string FluencyDiagnostic = "fluency";
@@ -24,26 +27,40 @@ public sealed class AthenaForecaster(string name, IAthenaEngine engine, IValueSc
 
     private TrainedAthena? _reusable;
 
+    /// <summary>Encodage en niveaux avec la normalisation donnée (comportement historique).</summary>
+    public AthenaForecaster(string name, IAthenaEngine engine, IValueScaler scaler, bool isolateEachTest)
+        : this(name, engine, new LevelEncoding(scaler), isolateEachTest)
+    {
+    }
+
     public string Name => name;
 
     public ForecastResult Forecast(ForecastRequest request)
     {
+        if (request.History.Count < encoding.MinimumTrainingYears)
+        {
+            return ForecastResult.Of(request.History.Latest.Amounts);
+        }
+
         var trained = isolateEachTest ? Train(request.History) : TrainOrReuse(request.History);
 
-        var clippedCount = trained.ClippedCount;
-        var prompt = AthenaVectorLayout.EncodePrompt(request.Prompt, trained.Scaling, ref clippedCount);
+        var clippedBefore = trained.Encoding.ClippedCount;
+        var encodedBefore = trained.Encoding.EncodedCount;
+        var prompt = trained.Encoding.EncodePrompt(request.Prompt);
         var answer = trained.Session.Test(prompt);
-        var predicted = AthenaVectorLayout.Decode(answer.Echo, request.History.AccountCount, request.History.PeriodCount, trained.Scaling);
+        var predicted = trained.Encoding.Decode(answer.Echo);
 
-        var encodedCount = trained.EncodedCount + request.Prompt.AccountCount * request.Prompt.KnownPeriodCount;
+        // Part écrêtée de ce point : apprentissage + cette question (les questions précédentes d'une instance réutilisée ne comptent pas).
+        var clipped = trained.TrainingClipped + trained.Encoding.ClippedCount - clippedBefore;
+        var encoded = trained.TrainingEncoded + trained.Encoding.EncodedCount - encodedBefore;
+
         var diagnostics = new Dictionary<string, double>();
         if (answer.Fluency is { } fluency && double.IsFinite(fluency))
         {
             diagnostics[FluencyDiagnostic] = fluency;
         }
 
-        diagnostics[ClippedShareDiagnostic] = (double)clippedCount / encodedCount;
-
+        diagnostics[ClippedShareDiagnostic] = encoded == 0 ? 0 : (double)clipped / encoded;
         return new ForecastResult(predicted, diagnostics);
     }
 
@@ -60,22 +77,22 @@ public sealed class AthenaForecaster(string name, IAthenaEngine engine, IValueSc
 
     private TrainedAthena Train(FiscalHistory history)
     {
-        var scaling = scaler.Fit(history);
-        var clippedCount = 0;
+        var fitted = encoding.Fit(history);
+        var vectors = fitted.TrainingVectors;
 
-        var session = engine.Initialize(AthenaVectorLayout.Encode(history.Years[0].Amounts, scaling, ref clippedCount));
-        foreach (var year in history.Years.Skip(1))
+        var session = engine.Initialize(vectors[0]);
+        foreach (var vector in vectors.Skip(1))
         {
-            session.Learn(AthenaVectorLayout.Encode(year.Amounts, scaling, ref clippedCount));
+            session.Learn(vector);
         }
 
         return new TrainedAthena(
             string.Join('|', history.Years.Select(y => y.Label)),
             session,
-            scaling,
-            clippedCount,
-            history.Count * history.AccountCount * history.PeriodCount);
+            fitted,
+            fitted.ClippedCount,
+            fitted.EncodedCount);
     }
 
-    private sealed record TrainedAthena(string Key, IAthenaSession Session, FittedScaling Scaling, int ClippedCount, int EncodedCount);
+    private sealed record TrainedAthena(string Key, IAthenaSession Session, FittedEncoding Encoding, int TrainingClipped, int TrainingEncoded);
 }

@@ -5,28 +5,24 @@ public enum Verdict
     NotSignificant,
     Better,
     Worse,
+
+    /// <summary>Tous les tests sont significatifs mais en sens opposés (ex. mieux en moyenne, moins bien sur le compte typique).</summary>
+    Mixed,
 }
 
 /// <summary>
 /// Règles d'interprétation partagées par tous les formats de sortie.
-/// Choix conservateur : un écart n'est déclaré significatif que si TOUS les tests configurés le sont
-/// (après correction des tests multiples).
+/// Choix conservateur : un écart n'est déclaré que si TOUS les tests configurés sont significatifs
+/// (après correction des tests multiples) ET concluent dans le même sens.
+/// Les différences sont toujours « nouveau − référence » (ou « après − avant ») : négatif = mieux.
 /// </summary>
 public static class ReportInterpretation
 {
-    public static bool IsSignificant(IReadOnlyList<TestOutcome> tests) =>
-        tests.Count > 0 && tests.All(t => t.IsSignificant);
+    public static Verdict Of(BaselineComparison comparison) => Classify(comparison.Tests);
 
-    /// <summary>Skill score &gt; 0 : le prévisionniste fait mieux que la référence.</summary>
-    public static Verdict Of(BaselineComparison comparison) =>
-        Classify(comparison.Tests, improvement: comparison.SkillScore);
+    public static Verdict Of(StepTransition transition) => Classify(transition.Tests);
 
-    /// <summary>Score qui baisse : la prévision s'améliore avec une année de plus.</summary>
-    public static Verdict Of(StepTransition transition) =>
-        Classify(transition.Tests, improvement: -transition.MeanScoreChange);
-
-    public static Verdict Of(TrendResult trend) =>
-        Classify(trend.Tests, improvement: -trend.MeanSlope);
+    public static Verdict Of(TrendResult trend) => Classify(trend.Tests);
 
     public static double MeanFiniteLoss(ForecasterStepResult result)
     {
@@ -34,8 +30,20 @@ public static class ReportInterpretation
         return finite.Length == 0 ? double.NaN : finite.Average();
     }
 
-    private static Verdict Classify(IReadOnlyList<TestOutcome> tests, double improvement) =>
-        !IsSignificant(tests) || !double.IsFinite(improvement) || improvement == 0
-            ? Verdict.NotSignificant
-            : improvement > 0 ? Verdict.Better : Verdict.Worse;
+    public static Verdict Classify(IReadOnlyList<TestOutcome> tests)
+    {
+        if (tests.Count == 0 || !tests.All(t => t.IsSignificant))
+        {
+            return Verdict.NotSignificant;
+        }
+
+        var directions = tests.Select(t => t.Direction).Distinct().ToArray();
+        return directions switch
+        {
+            [-1] => Verdict.Better,
+            [1] => Verdict.Worse,
+            [0] => Verdict.NotSignificant,
+            _ => Verdict.Mixed,
+        };
+    }
 }

@@ -1,5 +1,3 @@
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
-
 # ForecastBench
 
 Banc d'essai pour mesurer la précision d'un outil de prévision comptable (ici **Athena**) selon deux axes :
@@ -68,6 +66,68 @@ Un fichier CSV **par année fiscale** dans un même dossier ; l'ordre alphabéti
 une colonne par mois fiscal. Tout se règle dans `experiment.json` → section `data` (séparateur, `fr-FR` pour `1 234,56`,
 en-tête, colonnes à ignorer). Les comptes entièrement nuls sont exclus des tests.
 
+## Données publiques : entreprises américaines (SEC)
+
+La commande `import-sec` télécharge les comptes trimestriels publiés par des entreprises cotées américaines
+(API XBRL « companyfacts » de la SEC : gratuite, sans clé) et les met au format du banc d'essai.
+
+```bash
+# 1. Mettez votre nom et votre adresse e-mail dans "userAgent" (exigence de la SEC, sinon HTTP 403)
+nano import-sec.json
+# 2. Téléchargez et assemblez (quelques minutes ; les réponses sont gardées dans data/raw/sec)
+dotnet run --project src/ForecastBench.Cli -- import-sec
+# 3. Lancez l'expérience sur l'un des jeux produits, sans modifier de configuration
+dotnet run --project src/ForecastBench.Cli -- run --config experiment.sec.json --data data/sec/fenetres/toutes-2017-2022
+```
+
+- **Couverture** : l'API ne contient que les publications au format XBRL, obligatoire depuis 2009 (grandes entreprises)
+  et 2011 (petites). Rien avant. Le compte de résultat 2008 des grandes entreprises se reconstitue toutefois grâce aux
+  comparatifs publiés en 2009. La commande affiche une **carte de couverture** entreprise × exercice pour choisir ses fenêtres.
+- **Trimestres** : 4 colonnes par exercice (T1..T4) au lieu de 12. Dans les rapports, « amorce 2 mois » se lit donc
+  « 2 trimestres révélés » ; `experiment.sec.json` teste les amorces 1 à 3. Les entreprises publient surtout des cumuls
+  (6 mois, 9 mois, année) : chaque trimestre est reconstitué par différence (T4 = année − 9 mois).
+  Flux (compte de résultat, trésorerie) = montant du trimestre ; bilan = solde en fin de trimestre.
+- **Exercice** : année de clôture, sauf clôture entre janvier et mars (exercice clos fin janvier 2020 = « 2019 », convention des distributeurs).
+- **Jeux produits** (`data/sec`) :
+  - `entreprises/<id>/` : une entreprise seule (peu de lignes, donc peu de puissance statistique) ;
+  - `fenetres/<nom>/` : plusieurs entreprises sur une même période. Une entreprise n'entre dans une fenêtre que si elle
+    a des comptes complets sur **toute** la fenêtre : pour garder une entreprise disparue, la fenêtre doit se terminer
+    avant sa chute. C'est ce qui permet de ne pas étudier que des entreprises qui ont duré.
+  - dans chaque dossier, `comptes.tsv` donne l'origine de chaque ligne (entreprise, taille, statut, concept XBRL utilisé).
+- **Échantillon fourni** : 17 entreprises actives (8 grandes, 5 moyennes, 4 petites) et 13 faillites ou restructurations
+  (Sears, J.C. Penney, Toys "R" Us, Rite Aid, Bed Bath & Beyond, Big Lots, Party City, Pier 1, RadioShack, Kodak,
+  Stein Mart, Francesca's, Tuesday Morning), avec 23 comptes et 7 fenêtres autour des crises (2009, 2011, 2019, covid).
+  Les faillites sont surtout des distributeurs : ajoutez d'autres secteurs dans `companies` (CIK sur
+  https://www.sec.gov/search-filings, les entreprises disparues y figurent).
+- `--offline true` réassemble à partir du cache, sans réseau (pour changer de fenêtres ou de comptes).
+- `"revisions": "original"` (défaut) prend les premiers chiffres publiés : le T4 (année − 9 mois) est calculé sur des
+  chiffres de la même époque. `"latest"` prend les chiffres retraités, mais mélange alors un total annuel retraité des
+  années plus tard et des cumuls 9 mois d'origine : T4 faux en cas de retraitement (vu chez Procter & Gamble 2013,
+  Lancaster 2012, Ford et Caterpillar 2013). Connu aussi : les trimestres de Rite Aid 2014–2016 sont mal découpés ;
+  retirez Rite Aid en attendant une correction.
+
+## Données publiques : Trésor américain (relevé mensuel)
+
+La commande `import-treasury` télécharge le relevé mensuel du Trésor américain (Monthly Treasury Statement, API
+« Fiscal Data », gratuite, sans clé) : une seule entité, des centaines de lignes, 12 mois par exercice.
+
+```bash
+dotnet run --project src/ForecastBench.Cli -- import-treasury
+dotnet run --project src/ForecastBench.Cli -- run --config experiment.treasury.json --data data/treasury/mts-2017-2023-covid
+```
+
+- **Tables** : recettes par source (`mts_table_4`, préfixe `REC`) et dépenses par administration (`mts_table_5`, `DEP`).
+  Montant du mois : le net, sinon le brut (certaines sous-lignes n'ont que le brut).
+- **Exercice fédéral** : octobre → septembre (M1 = octobre, M12 = septembre). Le détail par ligne n'existe dans l'API
+  que depuis mars 2015 : exercices 2016 → 2026, covid compris, ni 2008 ni 2011.
+- **Lignes** : seules les lignes de détail (type `D`) sont gardées, pas les totaux ni les titres de section (pas de
+  double compte). Les identifiants changent à chaque publication : une ligne est reconnue par le chemin de ses
+  libellés (« Section › Sous-section › Ligne »). Une ligne créée, supprimée ou renommée en cours de fenêtre en est
+  exclue (le bilan les compte) ; une ligne toujours nulle aussi ; un mois non publié pour une ligne présente vaut 0.
+- **Fenêtres** fournies : `mts-2016-2026`, `mts-2016-2019-avant-covid`, `mts-2017-2023-covid`. Un exercice incomplet
+  (moins de 12 mois publiés) écarte la fenêtre, avec un message.
+- `--offline true` réassemble depuis le cache (`data/raw/treasury`).
+
 ## Athena
 
 ### Ce que fait l'adaptateur
@@ -86,8 +146,8 @@ Les vecteurs sont au format attendu : lignes du CSV concaténées (`index = comp
 | Paramètre | Défaut | Rôle |
 |---|---|---|
 | `initArgs` | `[3, 8]` | 2ᵉ et 3ᵉ arguments de `Athena.Initialize` |
-| `scaling` | `zscore` | passage à [-1 ; 1] : `zscore`, `tanh` ou `max-abs` (voir ci-dessous) |
-| `scaleFactor` | 3 / 2 / 1,2 | `zscore` et `tanh` : nombre d'écarts-types ramenés à ±1 ; `max-abs` : marge |
+| `scaling` | `zscore` | encodage : `zscore`, `tanh`, `max-abs` (niveaux) ou `yoy` (écart à l'an dernier), voir ci-dessous |
+| `scaleFactor` | 3 / 2 / 1,2 / 3 | `zscore` et `tanh` : nombre d'écarts-types ramenés à ±1 ; `max-abs` : marge ; `yoy` : nombre d'écarts types de variation ramenés à ±1 |
 | `isolateEachTest` | `true` | `true` : instance neuve pour chaque `Test` (sûr si `Test` modifie l'état d'Athena) ; `false` : une instance par nombre d'années, réutilisée pour toutes les amorces (plus rapide) |
 
 **Pourquoi pas « centrée réduite » telle quelle ?** Une valeur centrée réduite n'est pas bornée : un mois à 2 écarts-types
@@ -99,7 +159,20 @@ vaut 2, hors de [-1 ; 1]. D'où les trois options :
 - `max-abs` : division par le maximum absolu du compte × marge ; **non centrée**.
 
 Point d'attention : avec `zscore` et `tanh`, le **0** placé dans les mois à prévoir correspond à la **moyenne du compte**,
-pas à un montant nul. Avec `max-abs`, 0 est un vrai zéro. Comparer les deux est un bon test de sensibilité.
+pas à un montant nul. Avec `max-abs`, 0 est un vrai zéro.
+
+- `yoy` (écart à l'an dernier) : chaque année d'apprentissage est montrée comme sa **variation** par rapport à l'année
+  précédente (même compte, même mois), divisée par `scaleFactor` × l'écart quadratique moyen de ces variations.
+  L'amorce contient l'écart des mois révélés au même mois de la dernière année vue. Le 0 des mois à prévoir signifie
+  donc « **comme l'an dernier** » : une case qu'Athena ne remplit pas retombe sur la référence naïve, et non sur la moyenne
+  historique. Il faut deux années pour une variation : avec une seule année vue, la prévision reprend l'an dernier
+  (Athena n'est pas interrogée, pas de diagnostic).
+
+Pourquoi `yoy` : sur les données SEC, la prévision d'Athena en `zscore` vaut à peu près l'an dernier tiré de 42 % vers la
+moyenne historique du compte. Ce retour vers la moyenne suit presque exactement la fluency (ρ = −0,96 : fluency basse
+= cases non remplies = moyenne). Il donne une impression de pessimisme sur des comptes en croissance et aplatit la
+saisonnalité. Pour comparer les deux encodages dans une même expérience, déclarez Athena deux fois avec des noms
+différents (`"name": "athena-yoy"`), comme dans `experiment.sec.json`.
 
 ### Si la compilation échoue sur Athena
 
@@ -125,9 +198,13 @@ Sans `lib/AthenaC2D.dll`, la solution compile quand même (tests compris) : seul
   | `mean-of-years` | moyenne mois par mois des années vues (`window` pour les N dernières) | non |
   | `linear-trend` | tendance linéaire par mois | non |
   | `ets` | **Holt-Winters** (ETS additif : niveau, tendance amortie, saisonnalité), paramètres ajustés compte par compte ; même famille que PREVISION.ETS d'Excel. `damped: false` pour une tendance non amortie | oui |
+  | `shrink-to-mean` | **référence prudente** : an dernier + λ × (moyenne du compte − an dernier). λ est appris sur les années vues seulement (on rejoue « prévoir l'année y à partir des précédentes », grille 0 → 1) et figure dans les diagnostics (`lambda`). `target` : `account-mean` (moyenne de tous les mois, comme le 0 d'Athena en zscore) ou `period-mean` (moyenne du même mois). `lambda` : valeur fixe | non |
 
   `ets` est la référence « standard » à battre : c'est le modèle statistique le plus utilisé en prévision financière.
   Vous pouvez en faire la référence des comparaisons avec `"baseline": "ets"`.
+  `shrink-to-mean` est la référence qui juge Athena : en `zscore`, ses prévisions ressemblent à « l'an dernier tiré vers
+  la moyenne » (d'autant plus que la fluency est basse). Pour tester directement si Athena apporte plus que cette
+  prudence, mettez `"baseline": "shrink-account"` (le nom déclaré dans `forecasters`).
 - **Tendances** :
   - `loss` : perte brute. Elle mélange l'effet « j'en sais plus » et la difficulté propre à l'année ou aux mois évalués
     (avec une amorce plus longue, on évalue d'autres mois, et moins de mois).
@@ -162,8 +239,8 @@ Clean Architecture : les dépendances pointent **vers le centre**. Le cœur ne c
 | Projet | Contenu | Dépend de |
 |---|---|---|
 | `Domain` | Modèle fiscal immuable ; `PartialYear` ne contient physiquement que les mois révélés | rien |
-| `Application` | Ports `IForecaster` (requête = historique + amorce), `IFiscalDataSource`, `IExperimentReporter` ; walk-forward ; comparaisons, courbes, calibration des diagnostics ; tests statistiques | Domain |
-| `Infrastructure` | Lecture CSV, références, rapports console/CSV/Markdown/HTML, générateur fictif | Application |
+| `Application` | Ports `IForecaster` (requête = historique + amorce), `IFiscalDataSource`, `IExperimentReporter` ; walk-forward ; comparaisons, courbes, calibration des diagnostics ; tests statistiques. `Importing/` : exercices fiscaux, trimestres reconstitués à partir des cumuls, fenêtres multi-entreprises (ports `ICompanyFactsSource`, `IDatasetWriter`) | Domain |
+| `Infrastructure` | Lecture et écriture CSV, références, rapports console/CSV/Markdown/HTML, générateur fictif ; `Importing/Sec/` : client de l'API SEC (cache, débit limité) | Application |
 | `Adapters.Athena` | Normalisation, encodage des vecteurs, cycle Initialize/Learn/Test ; `Engine/AthenaC2DEngine.cs` seul contact avec la DLL | Application |
 | `Cli` | Configuration, catalogues de composants, assemblage | tout |
 | `Tests` | Tests xUnit (dont l'adaptateur Athena avec une fausse Athena en mémoire) | Infrastructure, Adapters.Athena |
@@ -180,6 +257,9 @@ Chaque point d'extension est une interface + une ligne dans `src/ForecastBench.C
 | un autre test, une autre correction | `ISignificanceTest`, `IMultipleTestingCorrection` | `SignificanceTests()`, `Corrections()` |
 | un autre point de vue sur les courbes | `IAccountScore` | `LearningCurveScores()` |
 | lire Excel, SQL, une API | `IFiscalDataSource` | `CompositionRoot` |
+| importer une autre source publique (autre pays, autre API) | `ICompanyFactsSource` | `ImportComposition` |
+| changer le format des jeux importés | `IDatasetWriter` | `ImportComposition`, `TreasuryComposition` |
+| importer un autre état mensuel publié | `IMonthlyStatementSource` | `TreasuryComposition` |
 | un autre format de sortie | `IExperimentReporter` | `Reporters()` |
 | suivre l'avancement autrement (journal, notification…) | `IProgress<ExperimentProgress>` | `CommandLine.RunExperiment` |
 

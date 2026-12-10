@@ -1,0 +1,81 @@
+// Configuration pour les jeux produits par « import-sec » (trimestres d'entreprises américaines).
+// Le jeu se choisit en ligne de commande, sans modifier ce fichier :
+//   dotnet run --project src/ForecastBench.Cli -- run --config experiment.sec.json --data data/sec/fenetres/toutes-2017-2022
+// Ici une « période » est un trimestre : dans les rapports, « amorce 2 mois » se lit « 2 trimestres révélés ».
+{
+  "data": {
+    "directory": "data/sec/fenetres/survivantes-2011-2025",
+    "filePattern": "FY*.csv",       // FY2011.csv, FY2012.csv… (comptes.tsv et LISEZMOI.txt sont ignorés)
+    "separator": ";",
+    "culture": "invariant",         // montants écrits en dollars entiers, sans séparateur de milliers
+    "hasHeader": true,              // compte;T1;T2;T3;T4
+    "ignoredLeadingColumns": 1,     // libellé « AAPL · Chiffre d'affaires »
+    "emptyCellIsZero": true
+  },
+
+  "experiment": {
+    "minTrainingYears": 1,          // 1 = première étape : voir l'année 1, prévoir l'année 2
+    "baseline": "last-year",        // référence à battre (doit figurer dans "forecasters")
+    // Amorce : nombre de premiers mois de l'année cible révélés à l'outil (0 = aucun, toute l'année à prévoir).
+    // Seuls les mois suivants sont évalués. Ajoutez 0 si Athena sait répondre sans amorce.
+    "promptPeriods": [ 1, 2, 3 ]    // 1 à 3 trimestres révélés (il doit en rester au moins un à prévoir)
+  },
+
+  "forecasters": [
+    { "type": "last-year" },              // naïf : même mois l'an dernier (ignore l'amorce)
+    { "type": "last-year-adjusted" },     // naïf recalé sur l'écart observé pendant l'amorce
+    { "type": "ytd-ratio" },              // atterrissage : N-1 × (cumul N / cumul N-1)
+    { "type": "ets" },                    // Holt-Winters (ETS additif, tendance amortie), ajusté compte par compte
+    { "type": "mean-of-years" },
+    { "type": "linear-trend" },
+    { "type": "shrink-to-mean", "name": "shrink-account" },                                    // an dernier tiré vers la moyenne du compte (λ appris)
+    { "type": "shrink-to-mean", "name": "shrink-period", "parameters": { "target": "period-mean" } }, // idem vers la moyenne du même mois
+    {
+      "type": "athena",
+      "name": "athena-zscore",            // encodage historique : 0 = moyenne du compte
+      "parameters": {
+        "initArgs": [ 3, 8 ],             // 2e et 3e arguments de Athena.Initialize(values, 3, 8)
+        "scaling": "zscore",              // zscore | tanh | max-abs (niveaux) | yoy (écart à l'an dernier)
+        "scaleFactor": 3,                 // zscore : ±3 écarts-types ↦ ±1 (au-delà, écrêté)
+        "isolateEachTest": true           // true = instance neuve à chaque Test (sûr) ; false = plus rapide
+      }
+    },
+    {
+      "type": "athena",
+      "name": "athena-yoy",               // variations d'une année sur l'autre : 0 = comme l'an dernier
+      "parameters": {
+        "initArgs": [ 3, 8 ],
+        "scaling": "yoy",
+        "scaleFactor": 3,                 // ±3 écarts types de variation ↦ ±1
+        "isolateEachTest": true
+      }
+    }
+  ],
+
+  "evaluation": {
+    "metrics": [ "MAE", "RMSE", "WAPE", "sMAPE" ],
+    "accountLoss": "scaled-absolute",
+    "accountScale": "mean-absolute", // indispensable ici : sans normalisation, Walmart pèserait des milliers de fois Espey
+    "learningCurveScores": [ "loss", "excess-loss" ]
+  },
+
+  "statistics": {
+    "tests": [ "permutation", "wilcoxon" ],
+    "correction": "holm",
+    "alpha": 0.05,
+    "permutationIterations": 10000,
+    "bootstrapIterations": 2000,
+    "confidenceLevel": 0.95,
+    "seed": 42
+  },
+
+  "output": {
+    "directory": "results",
+    "formats": [ "console", "csv", "markdown", "html" ],
+    "timestampedSubdirectory": true,
+    "progress": true,               // barre de progression dans le terminal
+    "includePredictions": true,     // predictions.csv peut être volumineux sur de gros jeux
+    "csvSeparator": ";",
+    "csvCulture": "fr-FR"
+  }
+}

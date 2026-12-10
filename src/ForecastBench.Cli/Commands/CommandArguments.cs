@@ -33,6 +33,15 @@ public sealed class CommandArguments
         !_options.TryGetValue(option, out var text) ? fallback
         : int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value
         : throw new UsageException($"--{option} attend un entier, reçu « {text} ».");
+
+    public bool GetBool(string option, bool fallback) =>
+        !_options.TryGetValue(option, out var text) ? fallback
+        : text.ToLowerInvariant() switch
+        {
+            "true" or "oui" or "yes" or "1" => true,
+            "false" or "non" or "no" or "0" => false,
+            _ => throw new UsageException($"--{option} attend true ou false, reçu « {text} »."),
+        };
 }
 
 public sealed class UsageException(string message) : Exception(message);

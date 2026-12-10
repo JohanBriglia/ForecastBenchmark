@@ -1,0 +1,63 @@
+// Configuration pour les jeux produits par « import-sec » (trimestres d'entreprises américaines).
+// Le jeu se choisit en ligne de commande, sans modifier ce fichier :
+//   dotnet run --project src/ForecastBench.Cli -- run --config experiment.sec.json --data data/sec/fenetres/toutes-2017-2022
+// Ici une « période » est un trimestre : dans les rapports, « amorce 2 mois » se lit « 2 trimestres révélés ».
+{
+  "data": {
+    "directory": "data/sec/fenetres/survivantes-2011-2025",
+    "filePattern": "FY*.csv",       // FY2011.csv, FY2012.csv… (comptes.tsv et LISEZMOI.txt sont ignorés)
+    "separator": ";",
+    "culture": "invariant",         // montants écrits en dollars entiers, sans séparateur de milliers
+    "hasHeader": true,              // compte;T1;T2;T3;T4
+    "ignoredLeadingColumns": 1,     // libellé « AAPL · Chiffre d'affaires »
+    "emptyCellIsZero": true
+  },
+
+  "experiment": {
+    "minTrainingYears": 1,          // 1 = première étape : voir l'année 1, prévoir l'année 2
+    "baseline": "last-year",        // référence à battre (doit figurer dans "forecasters")
+    // Amorce : nombre de premiers mois de l'année cible révélés à l'outil (0 = aucun, toute l'année à prévoir).
+    // Seuls les mois suivants sont évalués. Ajoutez 0 si Athena sait répondre sans amorce.
+    "promptPeriods": [ 1, 2, 3 ]    // 1 à 3 trimestres révélés (il doit en rester au moins un à prévoir)
+  },
+
+  "forecasters": [
+    { "type": "last-year" },              // naïf : même mois l'an dernier (ignore l'amorce)
+    {
+      "type": "athena",
+      "parameters": {
+        "initArgs": [ 3, 8 ],             // 2e et 3e arguments de Athena.Initialize(values, 3, 8)
+        "scaling": "zscore",              // zscore | tanh | max-abs : passage des montants à [-1 ; 1]
+        "scaleFactor": 3,                 // zscore : ±3 écarts-types ↦ ±1 (au-delà, écrêté)
+        "isolateEachTest": true           // true = instance neuve à chaque Test (sûr) ; false = plus rapide
+      }
+    }
+  ],
+
+  "evaluation": {
+    "metrics": [ "MAE", "RMSE", "WAPE", "sMAPE" ],
+    "accountLoss": "scaled-absolute",
+    "accountScale": "mean-absolute", // indispensable ici : sans normalisation, Walmart pèserait des milliers de fois Espey
+    "learningCurveScores": [ "loss", "excess-loss" ]
+  },
+
+  "statistics": {
+    "tests": [ "permutation", "wilcoxon" ],
+    "correction": "holm",
+    "alpha": 0.05,
+    "permutationIterations": 10000,
+    "bootstrapIterations": 2000,
+    "confidenceLevel": 0.95,
+    "seed": 42
+  },
+
+  "output": {
+    "directory": "results",
+    "formats": ["csv"],
+    "timestampedSubdirectory": true,
+    "progress": true,               // barre de progression dans le terminal
+    "includePredictions": true,     // predictions.csv peut être volumineux sur de gros jeux
+    "csvSeparator": ";",
+    "csvCulture": "fr-FR"
+  }
+}
