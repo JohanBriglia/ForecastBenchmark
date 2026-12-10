@@ -100,8 +100,11 @@ dotnet run --project src/ForecastBench.Cli -- run --config experiment.sec.json -
   Les faillites sont surtout des distributeurs : ajoutez d'autres secteurs dans `companies` (CIK sur
   https://www.sec.gov/search-filings, les entreprises disparues y figurent).
 - `--offline true` réassemble à partir du cache, sans réseau (pour changer de fenêtres ou de comptes).
-- `"revisions": "latest"` prend les chiffres retraités (cohérents d'une année sur l'autre) ; `"original"` les premiers
-  chiffres publiés (ce qu'on savait à l'époque).
+- `"revisions": "original"` (défaut) prend les premiers chiffres publiés : le T4 (année − 9 mois) est calculé sur des
+  chiffres de la même époque. `"latest"` prend les chiffres retraités, mais mélange alors un total annuel retraité des
+  années plus tard et des cumuls 9 mois d'origine : T4 faux en cas de retraitement (vu chez Procter & Gamble 2013,
+  Lancaster 2012, Ford et Caterpillar 2013). Connu aussi : les trimestres de Rite Aid 2014–2016 sont mal découpés ;
+  retirez Rite Aid en attendant une correction.
 
 ## Athena
 
@@ -121,8 +124,8 @@ Les vecteurs sont au format attendu : lignes du CSV concaténées (`index = comp
 | Paramètre | Défaut | Rôle |
 |---|---|---|
 | `initArgs` | `[3, 8]` | 2ᵉ et 3ᵉ arguments de `Athena.Initialize` |
-| `scaling` | `zscore` | passage à [-1 ; 1] : `zscore`, `tanh` ou `max-abs` (voir ci-dessous) |
-| `scaleFactor` | 3 / 2 / 1,2 | `zscore` et `tanh` : nombre d'écarts-types ramenés à ±1 ; `max-abs` : marge |
+| `scaling` | `zscore` | encodage : `zscore`, `tanh`, `max-abs` (niveaux) ou `yoy` (écart à l'an dernier), voir ci-dessous |
+| `scaleFactor` | 3 / 2 / 1,2 / 3 | `zscore` et `tanh` : nombre d'écarts-types ramenés à ±1 ; `max-abs` : marge ; `yoy` : nombre d'écarts types de variation ramenés à ±1 |
 | `isolateEachTest` | `true` | `true` : instance neuve pour chaque `Test` (sûr si `Test` modifie l'état d'Athena) ; `false` : une instance par nombre d'années, réutilisée pour toutes les amorces (plus rapide) |
 
 **Pourquoi pas « centrée réduite » telle quelle ?** Une valeur centrée réduite n'est pas bornée : un mois à 2 écarts-types
@@ -134,7 +137,20 @@ vaut 2, hors de [-1 ; 1]. D'où les trois options :
 - `max-abs` : division par le maximum absolu du compte × marge ; **non centrée**.
 
 Point d'attention : avec `zscore` et `tanh`, le **0** placé dans les mois à prévoir correspond à la **moyenne du compte**,
-pas à un montant nul. Avec `max-abs`, 0 est un vrai zéro. Comparer les deux est un bon test de sensibilité.
+pas à un montant nul. Avec `max-abs`, 0 est un vrai zéro.
+
+- `yoy` (écart à l'an dernier) : chaque année d'apprentissage est montrée comme sa **variation** par rapport à l'année
+  précédente (même compte, même mois), divisée par `scaleFactor` × l'écart quadratique moyen de ces variations.
+  L'amorce contient l'écart des mois révélés au même mois de la dernière année vue. Le 0 des mois à prévoir signifie
+  donc « **comme l'an dernier** » : une case qu'Athena ne remplit pas retombe sur la référence naïve, et non sur la moyenne
+  historique. Il faut deux années pour une variation : avec une seule année vue, la prévision reprend l'an dernier
+  (Athena n'est pas interrogée, pas de diagnostic).
+
+Pourquoi `yoy` : sur les données SEC, la prévision d'Athena en `zscore` vaut à peu près l'an dernier tiré de 42 % vers la
+moyenne historique du compte. Ce retour vers la moyenne suit presque exactement la fluency (ρ = −0,96 : fluency basse
+= cases non remplies = moyenne). Il donne une impression de pessimisme sur des comptes en croissance et aplatit la
+saisonnalité. Pour comparer les deux encodages dans une même expérience, déclarez Athena deux fois avec des noms
+différents (`"name": "athena-yoy"`), comme dans `experiment.sec.json`.
 
 ### Si la compilation échoue sur Athena
 

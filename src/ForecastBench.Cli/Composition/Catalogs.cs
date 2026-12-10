@@ -1,6 +1,6 @@
 using ForecastBench.Adapters.Athena;
+using ForecastBench.Adapters.Athena.Encoding;
 using ForecastBench.Adapters.Athena.Engine;
-using ForecastBench.Adapters.Athena.Scaling;
 using ForecastBench.Application.Evaluation;
 using ForecastBench.Application.Experiment;
 using ForecastBench.Application.Ports;
@@ -39,10 +39,10 @@ public static class Catalogs
             throw new ConfigurationException("Paramètre « initArgs » d'athena : exactement deux entiers attendus, ex. [3, 8].");
         }
 
-        IValueScaler scaler;
+        IAthenaEncoding encoding;
         try
         {
-            scaler = ValueScalers.Create(definition.StringParameter("scaling") ?? "zscore", definition.DoubleParameter("scaleFactor"));
+            encoding = AthenaEncodings.Create(definition.StringParameter("scaling") ?? "zscore", definition.DoubleParameter("scaleFactor"));
         }
         catch (ArgumentException exception)
         {
@@ -52,7 +52,7 @@ public static class Catalogs
         return new AthenaForecaster(
             definition.NameOr(AthenaForecaster.DefaultName),
             new AthenaC2DEngine(initArgs),
-            scaler,
+            encoding,
             definition.BoolParameter("isolateEachTest") ?? true);
     }
 

@@ -5,12 +5,13 @@
 // dans l'API. fromYear peut rester à 2000 : la carte de couverture affichée à la fin montre ce qui existe vraiment.
 {
   // OBLIGATOIRE : la SEC exige un nom et une adresse e-mail réels, sinon elle refuse l'accès (HTTP 403).
-  "userAgent": "Johan Briglia johan@briglia.fr",
+  "userAgent": "Prénom Nom adresse@exemple.fr",
 
   "cacheDirectory": "data/raw/sec",     // réponses brutes de l'API (réutilisées tant qu'elles ont moins de refreshAfterDays jours)
   "outputDirectory": "data/sec",        // jeux produits : entreprises/<id>/ et fenetres/<nom>/
   "refreshAfterDays": 30,
-  "revisions": "original",                // latest = chiffres retraités (cohérents) ; original = premiers chiffres publiés
+  "revisions": "original",              // original = premiers chiffres publiés (cohérents trimestre à trimestre) ;
+                                        // latest = chiffres retraités, mais le T4 mélange alors annuel retraité et 9 mois d'origine
   "fromYear": 2000,
   "toYear": 2025,
 

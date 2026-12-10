@@ -15,8 +15,8 @@ public sealed class ImportConfiguration
 
     public int RefreshAfterDays { get; init; } = 30;
 
-    /// <summary>« latest » (chiffres retraités) ou « original » (premiers chiffres publiés).</summary>
-    public string Revisions { get; init; } = "latest";
+    /// <summary>« original » (premiers chiffres publiés, défaut) ou « latest » (chiffres retraités).</summary>
+    public string Revisions { get; init; } = "original";
 
     public int FromYear { get; init; } = 2000;
 

@@ -2,7 +2,7 @@
 // « dotnet run --project src/ForecastBench.Cli -- list » affiche toutes les valeurs possibles.
 {
   "data": {
-    "directory": "data/sample",     // un CSV par année fiscale, triés par nom = ordre chronologique
+    "directory": "data/TRK",     // un CSV par année fiscale, triés par nom = ordre chronologique
     "filePattern": "*.csv",
     "separator": ";",
     "culture": "fr-FR",             // "fr-FR" pour 1 234,56 ; "invariant" pour 1234.56
@@ -30,7 +30,7 @@
       "type": "athena",
       "parameters": {
         "initArgs": [ 3, 8 ],             // 2e et 3e arguments de Athena.Initialize(values, 3, 8)
-        "scaling": "zscore",              // zscore | tanh | max-abs : passage des montants à [-1 ; 1]
+        "scaling": "zscore",              // zscore | tanh | max-abs (niveaux, 0 = moyenne) | yoy (écart à l'an dernier, 0 = comme l'an dernier)
         "scaleFactor": 3,                 // zscore : ±3 écarts-types ↦ ±1 (au-delà, écrêté)
         "isolateEachTest": true           // true = instance neuve à chaque Test (sûr) ; false = plus rapide
       }
