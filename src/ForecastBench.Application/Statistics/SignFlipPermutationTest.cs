@@ -24,7 +24,8 @@ public sealed class SignFlipPermutationTest(int iterations, int seed, int exactT
             ? ExactPValue(differences, observed - tolerance)
             : MonteCarloPValue(differences, observed - tolerance);
 
-        return new TestStatistic(differences.Average(), pValue, differences.Length);
+        var mean = differences.Average();
+        return new TestStatistic(mean, pValue, differences.Length, Math.Sign(mean));
     }
 
     private static double ExactPValue(double[] differences, double threshold)

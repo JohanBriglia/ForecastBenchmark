@@ -5,7 +5,7 @@ namespace ForecastBench.Cli.Configuration;
 /// <summary>Lit et valide experiment.json ; les chemins relatifs sont résolus par rapport au fichier de configuration.</summary>
 public static class ConfigurationLoader
 {
-    private static readonly JsonSerializerOptions Options = new()
+    internal static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
         ReadCommentHandling = JsonCommentHandling.Skip,
@@ -22,7 +22,7 @@ public static class ConfigurationLoader
         ExperimentConfiguration configuration;
         try
         {
-            configuration = JsonSerializer.Deserialize<ExperimentConfiguration>(File.ReadAllText(path), Options)
+            configuration = JsonSerializer.Deserialize<ExperimentConfiguration>(File.ReadAllText(path), JsonOptions)
                             ?? throw new ConfigurationException("Configuration vide.");
         }
         catch (JsonException exception)

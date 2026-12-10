@@ -35,6 +35,7 @@ public sealed class SignificanceAnalyzer(
                     raw[i].PValue,
                     adjusted[i],
                     raw[i].SampleSize,
+                    raw[i].Direction,
                     adjusted[i] < alpha));
             }
         }

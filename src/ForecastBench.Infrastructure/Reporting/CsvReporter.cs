@@ -135,10 +135,10 @@ public sealed class CsvReporter(string outputDirectory, char separator, CultureI
 
     private static IEnumerable<string> TestHeaders(ExperimentReport report) =>
         report.Protocol.TestNames.SelectMany(name =>
-            new[] { $"{name}_statistic", $"{name}_p", $"{name}_p_adjusted", $"{name}_n", $"{name}_significant" });
+            new[] { $"{name}_statistic", $"{name}_p", $"{name}_p_adjusted", $"{name}_n", $"{name}_direction", $"{name}_significant" });
 
     private IEnumerable<string> TestCells(IEnumerable<TestOutcome> tests) =>
-        tests.SelectMany(t => new[] { Num(t.Statistic), Num(t.PValue), Num(t.AdjustedPValue), Int(t.SampleSize), t.IsSignificant ? "1" : "0" });
+        tests.SelectMany(t => new[] { Num(t.Statistic), Num(t.PValue), Num(t.AdjustedPValue), Int(t.SampleSize), Int(t.Direction), t.IsSignificant ? "1" : "0" });
 
     private string Num(double value) => double.IsNaN(value) ? string.Empty : value.ToString("G10", culture);
 

@@ -29,11 +29,12 @@ internal static class ReportFormat
 
     public static string Percent(double level) => level.ToString("0.#%", Culture);
 
-    /// <summary>▲ = significativement mieux, ▼ = significativement moins bien, rien = non significatif.</summary>
+    /// <summary>▲ = significativement mieux, ▼ = moins bien, ◇ = tests significatifs mais en sens opposés, rien = non significatif.</summary>
     public static string Marker(Verdict verdict) => verdict switch
     {
         Verdict.Better => " ▲",
         Verdict.Worse => " ▼",
+        Verdict.Mixed => " ◇",
         _ => "  ",
     };
 

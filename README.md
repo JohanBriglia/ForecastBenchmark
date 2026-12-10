@@ -1,5 +1,3 @@
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
-
 # ForecastBench
 
 Banc d'essai pour mesurer la précision d'un outil de prévision comptable (ici **Athena**) selon deux axes :
@@ -67,6 +65,43 @@ Un fichier CSV **par année fiscale** dans un même dossier ; l'ordre alphabéti
 (`FY2019.csv`, `FY2020.csv`…). Une ligne par compte (même compte à la même ligne dans tous les fichiers),
 une colonne par mois fiscal. Tout se règle dans `experiment.json` → section `data` (séparateur, `fr-FR` pour `1 234,56`,
 en-tête, colonnes à ignorer). Les comptes entièrement nuls sont exclus des tests.
+
+## Données publiques : entreprises américaines (SEC)
+
+La commande `import-sec` télécharge les comptes trimestriels publiés par des entreprises cotées américaines
+(API XBRL « companyfacts » de la SEC : gratuite, sans clé) et les met au format du banc d'essai.
+
+```bash
+# 1. Mettez votre nom et votre adresse e-mail dans "userAgent" (exigence de la SEC, sinon HTTP 403)
+nano import-sec.json
+# 2. Téléchargez et assemblez (quelques minutes ; les réponses sont gardées dans data/raw/sec)
+dotnet run --project src/ForecastBench.Cli -- import-sec
+# 3. Lancez l'expérience sur l'un des jeux produits, sans modifier de configuration
+dotnet run --project src/ForecastBench.Cli -- run --config experiment.sec.json --data data/sec/fenetres/toutes-2017-2022
+```
+
+- **Couverture** : l'API ne contient que les publications au format XBRL, obligatoire depuis 2009 (grandes entreprises)
+  et 2011 (petites). Rien avant. Le compte de résultat 2008 des grandes entreprises se reconstitue toutefois grâce aux
+  comparatifs publiés en 2009. La commande affiche une **carte de couverture** entreprise × exercice pour choisir ses fenêtres.
+- **Trimestres** : 4 colonnes par exercice (T1..T4) au lieu de 12. Dans les rapports, « amorce 2 mois » se lit donc
+  « 2 trimestres révélés » ; `experiment.sec.json` teste les amorces 1 à 3. Les entreprises publient surtout des cumuls
+  (6 mois, 9 mois, année) : chaque trimestre est reconstitué par différence (T4 = année − 9 mois).
+  Flux (compte de résultat, trésorerie) = montant du trimestre ; bilan = solde en fin de trimestre.
+- **Exercice** : année de clôture, sauf clôture entre janvier et mars (exercice clos fin janvier 2020 = « 2019 », convention des distributeurs).
+- **Jeux produits** (`data/sec`) :
+  - `entreprises/<id>/` : une entreprise seule (peu de lignes, donc peu de puissance statistique) ;
+  - `fenetres/<nom>/` : plusieurs entreprises sur une même période. Une entreprise n'entre dans une fenêtre que si elle
+    a des comptes complets sur **toute** la fenêtre : pour garder une entreprise disparue, la fenêtre doit se terminer
+    avant sa chute. C'est ce qui permet de ne pas étudier que des entreprises qui ont duré.
+  - dans chaque dossier, `comptes.tsv` donne l'origine de chaque ligne (entreprise, taille, statut, concept XBRL utilisé).
+- **Échantillon fourni** : 17 entreprises actives (8 grandes, 5 moyennes, 4 petites) et 13 faillites ou restructurations
+  (Sears, J.C. Penney, Toys "R" Us, Rite Aid, Bed Bath & Beyond, Big Lots, Party City, Pier 1, RadioShack, Kodak,
+  Stein Mart, Francesca's, Tuesday Morning), avec 23 comptes et 7 fenêtres autour des crises (2009, 2011, 2019, covid).
+  Les faillites sont surtout des distributeurs : ajoutez d'autres secteurs dans `companies` (CIK sur
+  https://www.sec.gov/search-filings, les entreprises disparues y figurent).
+- `--offline true` réassemble à partir du cache, sans réseau (pour changer de fenêtres ou de comptes).
+- `"revisions": "latest"` prend les chiffres retraités (cohérents d'une année sur l'autre) ; `"original"` les premiers
+  chiffres publiés (ce qu'on savait à l'époque).
 
 ## Athena
 
@@ -162,8 +197,8 @@ Clean Architecture : les dépendances pointent **vers le centre**. Le cœur ne c
 | Projet | Contenu | Dépend de |
 |---|---|---|
 | `Domain` | Modèle fiscal immuable ; `PartialYear` ne contient physiquement que les mois révélés | rien |
-| `Application` | Ports `IForecaster` (requête = historique + amorce), `IFiscalDataSource`, `IExperimentReporter` ; walk-forward ; comparaisons, courbes, calibration des diagnostics ; tests statistiques | Domain |
-| `Infrastructure` | Lecture CSV, références, rapports console/CSV/Markdown/HTML, générateur fictif | Application |
+| `Application` | Ports `IForecaster` (requête = historique + amorce), `IFiscalDataSource`, `IExperimentReporter` ; walk-forward ; comparaisons, courbes, calibration des diagnostics ; tests statistiques. `Importing/` : exercices fiscaux, trimestres reconstitués à partir des cumuls, fenêtres multi-entreprises (ports `ICompanyFactsSource`, `IDatasetWriter`) | Domain |
+| `Infrastructure` | Lecture et écriture CSV, références, rapports console/CSV/Markdown/HTML, générateur fictif ; `Importing/Sec/` : client de l'API SEC (cache, débit limité) | Application |
 | `Adapters.Athena` | Normalisation, encodage des vecteurs, cycle Initialize/Learn/Test ; `Engine/AthenaC2DEngine.cs` seul contact avec la DLL | Application |
 | `Cli` | Configuration, catalogues de composants, assemblage | tout |
 | `Tests` | Tests xUnit (dont l'adaptateur Athena avec une fausse Athena en mémoire) | Infrastructure, Adapters.Athena |
@@ -180,6 +215,8 @@ Chaque point d'extension est une interface + une ligne dans `src/ForecastBench.C
 | un autre test, une autre correction | `ISignificanceTest`, `IMultipleTestingCorrection` | `SignificanceTests()`, `Corrections()` |
 | un autre point de vue sur les courbes | `IAccountScore` | `LearningCurveScores()` |
 | lire Excel, SQL, une API | `IFiscalDataSource` | `CompositionRoot` |
+| importer une autre source publique (autre pays, autre API) | `ICompanyFactsSource` | `ImportComposition` |
+| changer le format des jeux importés | `IDatasetWriter` | `ImportComposition` |
 | un autre format de sortie | `IExperimentReporter` | `Reporters()` |
 | suivre l'avancement autrement (journal, notification…) | `IProgress<ExperimentProgress>` | `CommandLine.RunExperiment` |
 

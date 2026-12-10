@@ -2,7 +2,7 @@
 // « dotnet run --project src/ForecastBench.Cli -- list » affiche toutes les valeurs possibles.
 {
   "data": {
-    "directory": "data/BVK",     // un CSV par année fiscale, triés par nom = ordre chronologique
+    "directory": "data/sample",     // un CSV par année fiscale, triés par nom = ordre chronologique
     "filePattern": "*.csv",
     "separator": ";",
     "culture": "fr-FR",             // "fr-FR" pour 1 234,56 ; "invariant" pour 1234.56
@@ -13,7 +13,7 @@
 
   "experiment": {
     "minTrainingYears": 1,          // 1 = première étape : voir l'année 1, prévoir l'année 2
-    "baseline": "ets",        // référence à battre (doit figurer dans "forecasters")
+    "baseline": "last-year",        // référence à battre (doit figurer dans "forecasters")
     // Amorce : nombre de premiers mois de l'année cible révélés à l'outil (0 = aucun, toute l'année à prévoir).
     // Seuls les mois suivants sont évalués. Ajoutez 0 si Athena sait répondre sans amorce.
     "promptPeriods": [ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 ]

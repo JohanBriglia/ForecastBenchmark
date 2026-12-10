@@ -54,7 +54,9 @@ public sealed class MarkdownReporter(string outputPath) : IExperimentReporter
         - **Skill** : indice de précision relatif à la référence. +0,25 = 25 % d'erreur en moins que la référence.
           Son intervalle de confiance (bootstrap sur les comptes) est dans baseline_comparisons.csv.
         - **Significativité** : tests appariés par compte (H0 = « pas de différence ») ; *permutation* teste la moyenne,
-          *wilcoxon* la médiane. Les p-values sont corrigées pour les tests multiples ; ▲/▼ seulement si tous les tests concluent.
+          *wilcoxon* la médiane. Les p-values sont corrigées pour les tests multiples ; ▲/▼ seulement si tous les tests concluent,
+          dans le même sens. ◇ (mitigé) : les tests sont significatifs mais opposés, typiquement « mieux en moyenne grâce à
+          quelques comptes, moins bien sur le compte typique ».
         - **Tendances** : pente moyenne, compte par compte, du score le long d'un axe. Le score *loss* mélange l'effet
           « j'en sais plus » et la difficulté propre à l'année ou aux mois évalués ; *excess-loss* (perte − perte de la référence)
           neutralise en grande partie cette difficulté : c'est le plus pertinent pour juger de l'apprentissage.

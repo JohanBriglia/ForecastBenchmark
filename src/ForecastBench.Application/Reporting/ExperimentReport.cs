@@ -85,13 +85,17 @@ public sealed record ConfidenceInterval(double Lower, double Upper, double Level
     public static ConfidenceInterval Undefined(double level) => new(double.NaN, double.NaN, level);
 }
 
-/// <summary>Résultat d'un test d'hypothèse (H0 : aucune différence), avec p-value brute et corrigée.</summary>
+/// <summary>
+/// Résultat d'un test d'hypothèse (H0 : aucune différence), avec p-value brute et corrigée.
+/// <see cref="Direction"/> : −1 = différences plutôt négatives (mieux / amélioration), +1 = plutôt positives.
+/// </summary>
 public sealed record TestOutcome(
     string TestName,
     double Statistic,
     double PValue,
     double AdjustedPValue,
     int SampleSize,
+    int Direction,
     bool IsSignificant);
 
 /// <summary>Axe le long duquel on observe l'évolution de la précision.</summary>

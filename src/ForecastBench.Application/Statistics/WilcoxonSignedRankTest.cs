@@ -27,7 +27,9 @@ public sealed class WilcoxonSignedRankTest(int exactThreshold = 30) : ISignifica
             ? ExactPValue(n, (int)Math.Round(positiveRankSum))
             : NormalApproximationPValue(n, positiveRankSum, tieGroupSizes);
 
-        return new TestStatistic(positiveRankSum, pValue, n);
+        // W+ au-dessus de son espérance n(n+1)/4 : les différences positives dominent.
+        var direction = Math.Sign(positiveRankSum - n * (n + 1.0) / 4.0);
+        return new TestStatistic(positiveRankSum, pValue, n, direction);
     }
 
     private static double ExactPValue(int n, int positiveRankSum)

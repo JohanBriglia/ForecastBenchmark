@@ -176,7 +176,7 @@ public class WalkForwardExperimentTests
         Assert.Equal(12, forecasting[^1].Total);   // 3 étapes × 2 amorces × 2 prévisionnistes
         Assert.Equal(12, forecasting[^1].Completed);
         // Le calcul en cours est annoncé avant de démarrer (utile quand un seul appel dure longtemps).
-        Assert.Contains(forecasting, r => r.Completed == 1 && r.Detail!.StartsWith("mean-of-years", StringComparison.Ordinal));
+        Assert.True(forecasting.Any(r => r.Completed == 1 && r.Detail!.StartsWith("mean-of-years", StringComparison.Ordinal)));
     }
 
     private static readonly int[] NoPrompt = [0];
